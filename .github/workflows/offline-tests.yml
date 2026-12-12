@@ -24,6 +24,7 @@ jobs:
           /usr/bin/lua tests/verify.lua
           /usr/bin/lua tests/verify_sem32_beat.lua
           /usr/bin/lua tests/verify_sem32_turn.lua work/ci-sem32-turn.sqlite3
+          /usr/bin/lua tests/verify_dcbm_provider_adapter.lua work/ci-provider-adapter.sqlite3
           python3 tests/verify_playable_cli.py
           python3 tests/verify_provider_deadline.py
           python3 tests/verify_xmpp_fixture.py

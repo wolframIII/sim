@@ -1,0 +1,103 @@
+package.path='vendor/dcbm/?.lua;vendor/dcbm/?/init.lua;'..package.path
+local Store = require('typed.store')
+local Engine = require('typed.engine')
+local Adapter = require('typed.dcbm_model_adapter')
+local path = assert(arg[1], 'provide a new disposable SQLite path')
+local existing = io.open(path, 'rb')
+if existing then existing:close(); error('refusing existing fixture database') end
+
+local calls = {}
+local fake = {busy=false, max_concurrency=0, fail_marker=nil}
+function fake:generate(request)
+  assert(not self.busy, 'provider calls overlapped')
+  self.busy = true
+  self.max_concurrency = math.max(self.max_concurrency, 1)
+  calls[#calls + 1] = {capability=request.capability, input=request.input}
+  local result, diagnostic
+  if self.response_override then
+    result = self.response_override
+  elseif self.fail_marker and request.input:find(self.fail_marker, 1, true) then
+    diagnostic = 'SYNTHETIC_RAW_PROVIDER_DIAGNOSTIC'
+  elseif request.input:find('ROLE: Scene', 1, true) then
+    result = 'Rain taps softly on the café windows.'
+  elseif request.input:find('RECIPIENT: mina', 1, true) then
+    result = 'Mina smiles. That sounds lovely.'
+  elseif request.input:find('RECIPIENT: ren', 1, true) then
+    result = 'Ren nods. Tell me more.'
+  else
+    diagnostic = 'unexpected role-specific prompt'
+  end
+  self.busy = false
+  return result, diagnostic
+end
+
+local adapter = Adapter.new(fake)
+local engine = Engine.new(Store.open(path), adapter)
+local call_count = #calls
+local rejected = adapter:complete('Scene', {version=1, turn=1, scene='cafe',
+  public_beat='A quiet table.', current_dm='MUST_NOT_ENTER_SCENE'})
+assert(rejected.ok == false and #calls == call_count)
+fake.response_override = string.rep('x', 301)
+local invalid_response = adapter:complete('Scene', {version=1, turn=1, scene='cafe'})
+assert(invalid_response.ok == false and invalid_response.code == 'invalid_response')
+fake.response_override = nil
+calls = {}
+engine:remember('mina', 'private_note', 'MINA_PRIVATE_CAREER_MARKER')
+engine:remember('ren', 'private_note', 'REN_PRIVATE_COAST_MARKER')
+
+local ok, reply = engine:ingress({id='mina-dm', channel='dm', sender='player',
+  character='mina', text='MINA_CURRENT_DM_MARKER'})
+assert(ok and reply == 'Mina smiles. That sounds lovely.')
+assert(#calls == 2 and fake.max_concurrency == 1)
+assert(calls[1].capability == 'mind' and calls[1].input:find('ROLE: Scene', 1, true))
+assert(calls[2].capability == 'mind' and calls[2].input:find('ROLE: Character', 1, true))
+assert(not calls[1].input:find('MINA_CURRENT_DM_MARKER', 1, true))
+assert(not calls[1].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
+assert(not calls[1].input:find('REN_PRIVATE_COAST_MARKER', 1, true))
+assert(calls[2].input:find('MINA_CURRENT_DM_MARKER', 1, true))
+assert(calls[2].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
+assert(not calls[2].input:find('REN_PRIVATE_COAST_MARKER', 1, true))
+
+ok, reply = engine:ingress({id='ren-dm', channel='dm', sender='player',
+  character='ren', text='REN_CURRENT_DM_MARKER'})
+assert(ok and reply == 'Ren nods. Tell me more.')
+assert(#calls == 4 and fake.max_concurrency == 1)
+assert(calls[3].input:find('ROLE: Scene', 1, true))
+assert(not calls[3].input:find('REN_CURRENT_DM_MARKER', 1, true))
+assert(calls[4].input:find('ROLE: Character', 1, true))
+assert(calls[4].input:find('REN_CURRENT_DM_MARKER', 1, true))
+assert(calls[4].input:find('REN_PRIVATE_COAST_MARKER', 1, true))
+assert(not calls[4].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
+
+local turn_before = engine.state.turn
+local mina_trust = engine.state.relationships.mina.ren.trust
+fake.fail_marker = 'SYNTHETIC_FAILURE_TRIGGER'
+ok, reply = engine:ingress({id='fallback-dm', channel='dm', sender='player',
+  character='mina', text='SYNTHETIC_FAILURE_TRIGGER'})
+assert(ok and reply == 'I am listening. Tell me a little more.')
+assert(engine.state.turn == turn_before + 1)
+assert(engine.state.relationships.mina.ren.trust == mina_trust)
+assert(#calls == 6 and calls[6].input:find('ROLE: Character', 1, true))
+
+local room_calls = #calls
+ok, reply = engine:ingress({id='room-input', channel='room', sender='player',
+  character='mina', text='A public café question'})
+assert(ok and #calls == room_calls)
+local room = engine.store:public_room()
+assert(not room:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
+assert(not room:find('REN_PRIVATE_COAST_MARKER', 1, true))
+assert(not room:find('MINA_CURRENT_DM_MARKER', 1, true))
+assert(not room:find('REN_CURRENT_DM_MARKER', 1, true))
+
+local diagnostic = 'SYNTHETIC_RAW_PROVIDER_DIAGNOSTIC'
+assert(not reply:find(diagnostic, 1, true))
+for _, event in ipairs(engine.store:load()) do
+  for _, value in pairs(event) do
+    if type(value) == 'string' then assert(not value:find(diagnostic, 1, true)) end
+  end
+end
+for _, item in ipairs(engine.store:outbox()) do
+  assert(not item.text:find(diagnostic, 1, true))
+end
+print('verified DCBM provider contract, serial roles, recipient projection and diagnostic containment')
+os.remove(path); os.remove(path .. '-wal'); os.remove(path .. '-shm')
