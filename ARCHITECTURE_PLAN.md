@@ -116,7 +116,7 @@ This work breakdown describes the destination and delivery sequence; it is not e
 ### Gate 2 — native SQLite store and recovery parity
 
 1. Keep the Python SQLite bridge as the playable CLI baseline. The disposable Prosody fixture now has a Lua DBI store using the shared schema.
-2. The DBI test proves old-schema migration, typed replay, rollback, duplicate ingress, privacy projection and stable outbox delivery IDs across quiesced backup-copy/restore. The separate Prosody test proves process restart recovery. Extend parity by opening a copy of a playable-CLI database, then prove its migration, recovery and backup/restore behavior before switching CLI storage.
+2. The DBI test now creates a database through the playable CLI, backs it up after close, opens the copy through Lua DBI, verifies both personas/room projection/deduplication and writes another stable-ID DM; a host check confirms the source rows remain unchanged. The same test proves old-schema migration, rollback, acknowledgment replay and quiesced DBI backup/restore. The separate Prosody test proves process restart recovery. Next reopen the DBI-updated copy through the Python bridge and verify the complete store contract in both directions; test backup/restore on that copy before considering a CLI-store switch.
 3. Switch the playable CLI storage only if the selected Lua binding passes the full store contract and migration/recovery procedure. Do not maintain two production stores.
 
 **Exit:** one canonical SQLite store with reproducible restart/recovery evidence and a tested rollback path.
