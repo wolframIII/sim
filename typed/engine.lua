@@ -125,7 +125,9 @@ function Engine:ingress(input)
   else
     reply=character..' is listening in the café.'
   end
-  self.store:commit_turn(events,{{input_id=input.id,channel=input.channel,recipient=input.channel=='dm' and 'player' or 'room',text=reply}})
+  self.store:commit_turn(events,{{input_id=input.id,channel=input.channel,
+    recipient=input.channel=='dm' and 'player' or 'room',character=input.channel=='dm' and character or nil,
+    text=reply}})
   for _,e in ipairs(events) do self:apply(e) end
   return true,reply
 end

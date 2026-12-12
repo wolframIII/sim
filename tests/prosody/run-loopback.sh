@@ -18,32 +18,36 @@ python3 -c 'import gi; from gi.repository import GLib; import nbxmpp' || {
   exit 2
 }
 port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+db_dir="$(mktemp -d "${TMPDIR:-/tmp}/scenesim-prosody-db.XXXXXX")"
 
 cleanup() {
   local status=$?
   python3 -c 'from pathlib import Path; import sys; Path(sys.argv[1]).unlink(missing_ok=True)' "$config"
   podman rm -f "$container" >/dev/null 2>&1 || true
   podman network rm "$network" >/dev/null 2>&1 || true
+  python3 -c 'from pathlib import Path; import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$db_dir"
   return "$status"
 }
 trap cleanup EXIT INT TERM
 
 podman network create --internal "$network" >/dev/null
 podman create --pull=never --name "$container" --network "$network" \
-  --publish "127.0.0.1:${port}:5222" --entrypoint /usr/bin/sleep "$image" 3600 >/dev/null
-podman start "$container" >/dev/null
+  --publish "127.0.0.1:${port}:5222" "$image" prosody -F >/dev/null
 
 cat >"$config" <<'LUA'
 daemonize = false
 pidfile = "/tmp/prosody.pid"
 data_path = "/var/lib/prosody"
-plugin_paths = { "/scenesim-modules" }
+plugin_paths = { "/tmp" }
 interfaces = { "0.0.0.0" }
 c2s_ports = { 5222 }
 s2s_ports = {}
 allow_unencrypted_plain_auth = true
 c2s_require_encryption = false
 log = { info = "/dev/stderr", error = "/dev/stderr" }
+prosodyctl_service_warnings = false
+scenesim_db_path = "/var/lib/prosody/scenesim.sqlite3"
+scenesim_test_defer_first_dm = true
 VirtualHost "sim.invalid"
   authentication = "internal_hashed"
   allow_unencrypted_plain_auth = true
@@ -57,13 +61,13 @@ Component "rooms.sim.invalid" "muc"
   modules_enabled = { "scenesim_fixture" }
 LUA
 podman cp "$config" "${container}:/etc/prosody/prosody.cfg.lua"
-podman exec "$container" mkdir -p /scenesim-modules /scenesim-lib/typed
-podman cp "$repo_root/tests/prosody/mod_scenesim_fixture.lua" "${container}:/scenesim-modules/"
-for source in engine.lua fixture_provider.lua inference_queue.lua personas.lua xmpp_ingress.lua; do
-  podman cp "$repo_root/typed/$source" "${container}:/scenesim-lib/typed/"
-done
-podman exec "$container" chown -R prosody:prosody /scenesim-modules /scenesim-lib
-podman exec -d "$container" /entrypoint.sh prosody -F >/dev/null
+podman cp "$repo_root/tests/prosody/mod_scenesim_fixture.lua" "${container}:/tmp/"
+podman cp "$repo_root/tests/prosody/verify-pending.lua" "${container}:/tmp/verify-pending.lua"
+podman cp "$repo_root/tests/prosody/report-outbox.lua" "$container:/tmp/report-outbox.lua"
+cp -a "$repo_root/typed" "$db_dir/typed"
+chmod -R a+rX "$db_dir/typed"
+podman cp "$db_dir/typed" "${container}:/tmp/"
+podman start "$container" >/dev/null
 
 for _ in $(seq 1 50); do
   state="$(podman inspect --format '{{.State.Status}}' "$container")"
@@ -78,4 +82,26 @@ done
 podman exec "$container" prosodyctl register player sim.invalid "$password" >/dev/null
 podman exec "$container" prosodyctl register mina sim.invalid "$password" >/dev/null
 podman exec "$container" prosodyctl register ren sim.invalid "$password" >/dev/null
-python3 "$repo_root/tests/prosody/client.py" "$port"
+python3 "$repo_root/tests/prosody/client.py" "$port" seed
+podman logs --tail 80 "$container" >&2
+if ! podman exec "$container" lua /tmp/verify-pending.lua \
+  /var/lib/prosody/scenesim.sqlite3 'xmpp-dm-mina-restart-seed:dm:player'; then
+  podman logs --tail 120 "$container" >&2
+  podman exec "$container" sh -c 'ls -la /var/lib/prosody /tmp /tmp/typed 2>&1; sed -n "1,80p" /etc/prosody/prosody.cfg.lua' >&2 || true
+  podman exec "$container" prosodyctl about 2>&1 | tail -n 25 >&2 || true
+  exit 1
+fi
+podman stop --time 10 "$container" >/dev/null
+podman start "$container" >/dev/null
+for _ in $(seq 1 50); do
+  if podman exec "$container" prosodyctl status >/dev/null 2>&1; then break; fi
+  sleep 0.1
+done
+if ! python3 "$repo_root/tests/prosody/client.py" "$port" recover; then
+  podman logs --tail 120 "$container" >&2
+  podman exec "$container" lua /tmp/report-outbox.lua /var/lib/prosody/scenesim.sqlite3 >&2 || true
+  exit 1
+fi
+podman stop --time 10 "$container" >/dev/null
+podman cp "$container:/var/lib/prosody/scenesim.sqlite3" "$db_dir/scenesim.sqlite3" >/dev/null
+python3 "$repo_root/tests/prosody/verify-recovered-outbox.py" "$db_dir/scenesim.sqlite3"

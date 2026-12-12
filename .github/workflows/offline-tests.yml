@@ -33,3 +33,4 @@ jobs:
           python3 tests/verify_local_http_provider.py
           python3 tests/verify_lua_http_provider.py
           python3 tests/verify_xmpp_fixture.py
+          python3 tests/verify_sqlite_bridge_migration.py

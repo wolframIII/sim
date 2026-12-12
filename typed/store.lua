@@ -35,7 +35,7 @@ function Store:commit_turn(events, outbox)
     records[#records+1]='E\t'..row..'\n'
   end
   for _,r in ipairs(outbox) do
-    local fields={r.input_id,r.channel,r.recipient,r.text}
+    local fields={r.input_id,r.channel,r.recipient,r.text,r.character}
     for i,value in ipairs(fields) do value=tostring(value or ''); assert(not value:find('[\t\r\n]'),'outbox field contains a forbidden delimiter'); fields[i]=value end
     records[#records+1]='O\t'..table.concat(fields,'\t')..'\n'
   end
@@ -55,7 +55,7 @@ function Store:load()
 end
 function Store:outbox()
   local out=run(self.path,'outbox'); local rows={}
-  for line in out:gmatch('[^\n]+') do local f={}; for v in (line..'\t'):gmatch('(.-)\t') do f[#f+1]=v end; rows[#rows+1]={input_id=f[1],channel=f[2],recipient=f[3],text=f[4],delivery_id=f[5],acknowledged=f[6]=='1'} end
+  for line in out:gmatch('[^\n]+') do local f={}; for v in (line..'\t'):gmatch('(.-)\t') do f[#f+1]=v end; rows[#rows+1]={input_id=f[1],channel=f[2],recipient=f[3],text=f[4],character=f[5]~='' and f[5] or nil,delivery_id=f[6],acknowledged=f[7]=='1'} end
   return rows
 end
 function Store:public_room()
@@ -65,7 +65,7 @@ function Store:pending()
   local out=run(self.path,'pending'); local rows={}
   for line in out:gmatch('[^\n]+') do
     local f={}; for v in (line..'\t'):gmatch('(.-)\t') do f[#f+1]=v end
-    rows[#rows+1]={input_id=f[1],channel=f[2],recipient=f[3],text=f[4],delivery_id=f[5]}
+    rows[#rows+1]={input_id=f[1],channel=f[2],recipient=f[3],text=f[4],delivery_id=f[5],character=f[7]~='' and f[7] or nil}
   end
   return rows
 end

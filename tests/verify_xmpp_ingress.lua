@@ -72,12 +72,14 @@ for _, marker in ipairs({'MINA_XMPP_PRIVATE_FACT', 'REN_XMPP_PRIVATE_FACT',
 end
 
 local outbox = store:outbox()
-local dm_rows, room_row
+local dm_rows, room_row, dm_characters = 0, nil, {}
 for _, row in ipairs(outbox) do
-  if row.channel == 'dm' then dm_rows = (dm_rows or 0) + 1
+  if row.channel == 'dm' then dm_rows = dm_rows + 1; dm_characters[row.character] = true
   elseif row.channel == 'room' then room_row = row end
 end
 assert(dm_rows == 2 and room_row and room_row.recipient == 'room')
+assert(dm_characters.mina and dm_characters.ren,
+  'DM outbox must retain the sending persona across restart')
 assert(not room_row.text:find('MINA_XMPP_PRIVATE_FACT', 1, true))
 assert(not room_row.text:find('REN_XMPP_PRIVATE_FACT', 1, true))
 assert(transport:deliver_pending() == 3)

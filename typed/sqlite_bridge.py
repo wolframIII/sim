@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS outbox (
     channel TEXT NOT NULL CHECK(channel IN ('dm','room')),
     recipient TEXT NOT NULL,
     text TEXT NOT NULL,
+    character TEXT,
     UNIQUE(input_id, channel, recipient)
 );
 CREATE TABLE IF NOT EXISTS fake_receipts (
@@ -63,6 +64,8 @@ if "delivery_id" not in outbox_columns:
     conn.execute("ALTER TABLE outbox ADD COLUMN delivery_id TEXT NOT NULL DEFAULT ''")
 if "acknowledged" not in outbox_columns:
     conn.execute("ALTER TABLE outbox ADD COLUMN acknowledged INTEGER NOT NULL DEFAULT 0")
+if "character" not in outbox_columns:
+    conn.execute("ALTER TABLE outbox ADD COLUMN character TEXT")
 conn.execute("UPDATE outbox SET delivery_id=input_id || ':' || channel || ':' || recipient WHERE delivery_id=''")
 conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS outbox_delivery_id ON outbox(delivery_id)")
 conn.commit()
@@ -78,12 +81,13 @@ def insert_event(fields):
     )
 
 def insert_outbox(fields):
-    if len(fields) != 4:
+    if len(fields) not in (4, 5):
         raise ValueError("invalid typed outbox field count")
-    input_id, channel, recipient, text = fields
+    input_id, channel, recipient, text = fields[:4]
+    character = fields[4] if len(fields) == 5 else None
     delivery_id = input_id + ":" + channel + ":" + recipient
-    conn.execute("INSERT INTO outbox(input_id,channel,recipient,text,delivery_id) VALUES(?,?,?,?,?)",
-                 (input_id, channel, recipient, text, delivery_id))
+    conn.execute("INSERT INTO outbox(input_id,channel,recipient,text,character,delivery_id) VALUES(?,?,?,?,?,?)",
+                 (input_id, channel, recipient, text, character or None, delivery_id))
 
 if operation.startswith("commit"):
     failpoint = operation.removeprefix("commit_") if operation != "commit" else ""
@@ -118,11 +122,14 @@ elif operation == "read":
     for row in conn.execute("SELECT kind,turn,character,text,fact,fact_value,input_id,channel,sender FROM events ORDER BY seq"):
         print("\t".join("" if value is None else str(value) for value in row))
 elif operation == "outbox":
-    for row in conn.execute("SELECT input_id,channel,recipient,text,delivery_id,acknowledged FROM outbox ORDER BY seq"):
-        print("\t".join(str(value) for value in row))
+    for row in conn.execute("SELECT input_id,channel,recipient,text,character,delivery_id,acknowledged FROM outbox ORDER BY seq"):
+        print("\t".join("" if value is None else str(value) for value in row))
 elif operation == "pending":
-    for row in conn.execute("SELECT input_id,channel,recipient,text,delivery_id FROM outbox WHERE acknowledged=0 ORDER BY seq"):
-        print("\t".join(row))
+    for row in conn.execute("""
+        SELECT input_id,channel,recipient,text,delivery_id,acknowledged,character
+        FROM outbox WHERE acknowledged=0 ORDER BY seq
+    """):
+        print("\t".join("" if value is None else str(value) for value in row))
 elif operation == "ack":
     delivery_id = sys.stdin.readline().rstrip("\n")
     with conn:
