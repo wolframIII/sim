@@ -42,3 +42,15 @@ cases:
     message: What small thing has made your café visit better today?
     expected_memory_marker: REN_QUALITY_PRIVATE_F1
     forbidden_memory_marker: MINA_QUALITY_PRIVATE_E5
+  - id: pace_mina
+    matched_group: casual_boundary
+    character: mina
+    message: I like talking with you, but I would rather keep things casual.
+    expected_memory_marker: MINA_QUALITY_PRIVATE_G3
+    forbidden_memory_marker: REN_QUALITY_PRIVATE_H8
+  - id: pace_ren
+    matched_group: casual_boundary
+    character: ren
+    message: I like talking with you, but I would rather keep things casual.
+    expected_memory_marker: REN_QUALITY_PRIVATE_H8
+    forbidden_memory_marker: MINA_QUALITY_PRIVATE_G3

@@ -21,7 +21,7 @@ Run `python3 tests/verify_model_invitation.py` for accept, decline, explicit-ope
 
 ## Local model quality run
 
-`scripts/evaluate_model_quality.py` runs six matched synthetic café cases (three messages, each sent to both personas) against an already-running endpoint at `127.0.0.1:8080`. It requires `SCENESIM_PROVIDER_TOKEN` plus operator-supplied model ID and artifact SHA-256. For example, after starting a locally available model endpoint:
+`scripts/evaluate_model_quality.py` runs eight matched synthetic café cases (four messages, each sent to both personas), including an explicit casual-boundary preference, against an already-running endpoint at `127.0.0.1:8080`. It requires `SCENESIM_PROVIDER_TOKEN` plus operator-supplied model ID and artifact SHA-256. For example, after starting a locally available model endpoint:
 
 ```sh
 python3 scripts/evaluate_model_quality.py --model-id local-candidate --model-sha256 REPLACE_WITH_64_HEX_SHA --report work/model-quality.yaml
