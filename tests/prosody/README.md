@@ -30,8 +30,12 @@ which runs without Podman or nbxmpp.
 the playable CLI, takes a consistent SQLite backup, and opens the copy with Lua
 DBI. It checks replay of both personas and room state, private-memory
 projection, duplicate suppression, a new typed DM/outbox write and stable
-delivery IDs; a host check confirms the original CLI database is unchanged. The
-same test also covers legacy-schema migration, rollback, repeat delivery
-acknowledgment and a quiesced DBI backup-copy/restore. It requires the cached
-Prosody image and does not install or pull packages. These are closed-database
-copies after writers stop; online backup while writers are active is untested.
+delivery IDs; a host check confirms the original CLI database is unchanged.
+The Python bridge then reopens the DBI-written copy through the actual Lua
+store contract, verifies replay/privacy/dedupe/room filtering, tests transaction
+rollback, writes and acknowledges a new DM, and creates a SQLite backup. A
+separate DBI container reopens that backup and confirms replay, private state,
+receipts and pending outbox rows. The test also covers legacy-schema migration,
+DBI rollback and quiesced backup-copy/restore. It requires the cached Prosody
+image and does not install or pull packages. These are closed-database copies
+after writers stop; online backup while writers are active is untested.

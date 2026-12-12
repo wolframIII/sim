@@ -115,9 +115,9 @@ This work breakdown describes the destination and delivery sequence; it is not e
 
 ### Gate 2 — native SQLite store and recovery parity
 
-1. Keep the Python SQLite bridge as the playable CLI baseline. The disposable Prosody fixture now has a Lua DBI store using the shared schema.
-2. The DBI test now creates a database through the playable CLI, backs it up after close, opens the copy through Lua DBI, verifies both personas/room projection/deduplication and writes another stable-ID DM; a host check confirms the source rows remain unchanged. The same test proves old-schema migration, rollback, acknowledgment replay and quiesced DBI backup/restore. The separate Prosody test proves process restart recovery. Next reopen the DBI-updated copy through the Python bridge and verify the complete store contract in both directions; test backup/restore on that copy before considering a CLI-store switch.
-3. Switch the playable CLI storage only if the selected Lua binding passes the full store contract and migration/recovery procedure. Do not maintain two production stores.
+1. Keep the Python SQLite bridge as the playable CLI baseline. The disposable Prosody fixture uses a Lua DBI store against the shared schema. The checked local Lua 5.4 runtime does not currently have the DBI module; do not install a host package as a shortcut.
+2. Reciprocal parity now covers CLI-created data opened/written through DBI, then replayed/read/written/acknowledged through the Python bridge, including private projections, duplicate suppression, rollback and outbox state. Python's SQLite backup API copies the updated database, and a separate DBI process reopens it and verifies replay, privacy, receipts and pending deliveries. The original CLI source remains unchanged. DBI fixtures separately cover old-schema migration and rollback; the Prosody fixture covers server restart recovery. All copies are quiesced; online backup under active writers is still untested.
+3. Before any CLI-store switch, choose a project-scoped runtime that provides the tested Lua binding and run the complete store/recovery suite there. Preserve the Python bridge as the supported playable path until that runtime gate passes; do not maintain two production stores.
 
 **Exit:** one canonical SQLite store with reproducible restart/recovery evidence and a tested rollback path.
 
