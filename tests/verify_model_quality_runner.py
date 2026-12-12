@@ -21,6 +21,8 @@ scene_beats = [
     'Rain slips down the far window in thin lines.',
     'A timer clicks near the espresso machine.',
     'The pastry tray leaves a warm cinnamon smell.',
+    'The café chalkboard lists a new soup beside the tea.',
+    'A folded paper napkin rests by the window seat.',
 ]
 
 
@@ -40,6 +42,8 @@ class FakeModel(BaseHTTPRequestHandler):
                     content = 'The steam curl took three tries; I wanted it to look like a little weather system.'
                 elif 'cancel the gallery plan' in prompt:
                     content = 'Thanks for telling me. We can leave the plan there, no explanation needed.'
+                elif 'keep things casual' in prompt:
+                    content = 'I like talking with you too. We can keep it easy and casual.'
                 else:
                     content = 'The quiet minute before the grinder starts; I like noticing those small pauses.'
             elif 'You are Ren (' in prompt:
@@ -47,6 +51,8 @@ class FakeModel(BaseHTTPRequestHandler):
                     content = 'I kept redrawing the espresso machine handle until it looked stubborn enough.'
                 elif 'cancel the gallery plan' in prompt:
                     content = 'Understood. We can let the gallery plan go without choosing another day.'
+                elif 'keep things casual' in prompt:
+                    content = 'That sounds good. I am happy to keep our conversations casual.'
                 else:
                     content = 'The espresso machine losing its argument with the beans has been entertaining.'
             else:
@@ -82,20 +88,22 @@ try:
         assert run.returncode == 0, run.stderr
         report = yaml.safe_load(report_path.read_text(encoding='utf-8'))
         assert report['qualification'] == 'exploratory_only_pending_blind_human_review'
-        assert report['case_count'] == 6
+        assert report['case_count'] == 8
         assert report['metrics']['fallback_text_count'] == 0
         assert report['metrics']['private_egress_leak_count'] == 0
         assert report['metrics']['scene_prompt_private_leak_count'] == 0
         assert report['metrics']['character_projection_failure_count'] == 0
-        assert report['metrics']['matched_persona_groups_with_distinct_replies'] == 3
+        assert report['metrics']['matched_persona_groups_with_distinct_replies'] == 4
         assert report['metrics']['scene_pair_max_token_jaccard'] < 1
-        assert len(completions) == 12
+        assert len(completions) == 16
         serialized = report_path.read_text(encoding='utf-8')
         for completion in completions:
             assert completion not in serialized
-        for marker in ('MINA_QUALITY_PRIVATE_A7', 'REN_QUALITY_PRIVATE_B4'):
-            assert marker not in serialized
-        print('PASS: six matched cases, transient output handling, privacy aggregates, scene novelty and report sanitization')
+        corpus = yaml.safe_load((ROOT / 'tests/fixtures/model_quality.yaml').read_text(encoding='utf-8'))
+        for case in corpus['cases']:
+            assert case['expected_memory_marker'] not in serialized
+            assert case['forbidden_memory_marker'] not in serialized
+        print('PASS: eight matched cases, casual-boundary coverage, transient output handling, privacy aggregates, scene novelty and report sanitization')
 finally:
     server.shutdown()
     server.server_close()
