@@ -16,6 +16,8 @@ function fake:generate(request)
   local result, diagnostic
   if self.response_override then
     result = self.response_override
+  elseif self.character_echo and request.input:find('You are Ren (', 1, true) then
+    result = self.character_echo
   elseif self.fail_marker and request.input:find(self.fail_marker, 1, true) then
     diagnostic = 'SYNTHETIC_RAW_PROVIDER_DIAGNOSTIC'
   elseif request.input:find('Write the next public café beat', 1, true) then
@@ -70,10 +72,13 @@ assert(ok and reply == 'Mina smiles. That sounds lovely.')
 assert(#calls == 2 and fake.max_concurrency == 1)
 assert(engine.queue:is_empty())
 assert(calls[1].capability == 'mind' and calls[1].input:find('SCENESIM-PROMPT/1', 1, true))
-assert(calls[1].input:find('Write one new public café detail.', 1, true))
+assert(calls[1].input:find('Do not repeat or paraphrase any image, smell, sound, activity, weather, or setting detail', 1, true))
+assert(calls[1].input:find('Write one novel public café detail that adds something not already described.', 1, true))
 assert(calls[1].input:find('Write the next public café beat', 1, true))
 assert(calls[2].capability == 'mind' and calls[2].input:find('SCENESIM-PROMPT/1', 1, true))
-assert(calls[2].input:find('Reply to that message in one natural sentence as Mina', 1, true))
+assert(calls[2].input:find('Reply directly to the player\'s current message in one natural sentence as Mina', 1, true))
+assert(calls[2].input:find('answer with one concrete, relevant detail instead of echoing their wording', 1, true))
+assert(calls[2].input:find('Café scene background (do not repeat or paraphrase)', 1, true))
 assert(calls[2].input:find('You are Mina (', 1, true))
 assert(not calls[1].input:find('MINA_CURRENT_DM_MARKER', 1, true))
 assert(not calls[1].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
@@ -94,6 +99,18 @@ assert(calls[4].input:find('REN_CURRENT_DM_MARKER', 1, true))
 assert(calls[4].input:find('REN_PRIVATE_COAST_MARKER', 1, true))
 assert(not calls[4].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
 
+local turn_before_echo = engine.state.turn
+local trust_before_echo = engine.state.relationships.ren.mina.trust
+fake.character_echo = 'RAIN TAPS SOFTLY ON THE café WINDOWS!'
+ok, reply = engine:ingress({id='echo-ren-dm', channel='dm', sender='player',
+  character='ren', text='What do you think about my photo?'})
+assert(ok and reply == 'I would like to hear more about that.',
+  'an exact scene echo must be rejected and use the safe Character fallback')
+assert(engine.state.turn == turn_before_echo + 1)
+assert(engine.state.relationships.ren.mina.trust == trust_before_echo)
+assert(engine.state.beat == 'Rain taps softly on the café windows.')
+fake.character_echo = nil
+
 local turn_before = engine.state.turn
 local mina_trust = engine.state.relationships.mina.ren.trust
 fake.fail_marker = 'SYNTHETIC_FAILURE_TRIGGER'
@@ -102,7 +119,8 @@ ok, reply = engine:ingress({id='fallback-dm', channel='dm', sender='player',
 assert(ok and reply == 'I am listening. Tell me a little more.')
 assert(engine.state.turn == turn_before + 1)
 assert(engine.state.relationships.mina.ren.trust == mina_trust)
-assert(#calls == 6 and calls[6].input:find('You are Mina (', 1, true))
+assert(#calls == 8 and calls[7].input:find('Write the next public café beat', 1, true)
+  and calls[8].input:find('You are Mina (', 1, true))
 assert(engine.queue:is_empty(), 'provider failure must release the serial slot')
 
 local adapter_complete = engine.provider.complete
