@@ -2,6 +2,8 @@
 
 See [the architecture contract](ARCHITECTURE.md) for stack ownership, the SEM32 seam, and the pinned codec reuse map.
 
+See the [architecture and delivery plan](ARCHITECTURE_PLAN.md) for the repository building-block inventory, compatibility status, read-only FX assessment, staged implementation/deployment gates, and named open decisions.
+
 ## Runtime destination and reuse
 The eventual runtime is a dedicated FX QEMU/KVM VM, following the isolation pattern used for the CC project: 4 vCPU, 8 GiB RAM and a 40 GiB thin disk, pending host-capacity review. It will run SceneSim and an independent non-federated Prosody service with separate persona JIDs; Gajim is the first client. The target environment is private `prd.inet`. The candidate libvirt macvtap on FX `enp5s0.20` for `sim.prd.inet` still needs an approved guest/client reachability check. This repository change does not create a VM or modify host, DNS, DHCP, routing, firewall, account, certificate or service configuration. Keep concrete network details and runbooks in private operator documentation.
 
