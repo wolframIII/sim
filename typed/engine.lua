@@ -1,0 +1,123 @@
+local Engine = {}; Engine.__index = Engine
+local personas = require('typed.personas')
+local function state()
+  return {turn=0, moods={mina='curious',ren='relaxed'}, relationships={mina={ren={trust=0,affection=0}},ren={mina={trust=0,affection=0}}}, knowledge={mina={},ren={}}, transcript={}}
+end
+function Engine.new(store, provider, public_beat_codec)
+  local self=setmetatable({store=store,public_beat_codec=public_beat_codec,state=state(),queue={}},Engine)
+  self.state.seen={}
+  self.provider=provider or require('typed.fixture_provider').new()
+  self:replay(store:load())
+  return self
+end
+function Engine:apply(e)
+  if e.kind=='scene_beat' then self.state.beat=e.text
+  elseif e.kind=='input' then self.state.seen[e.input_id]=true; self.state.turn=math.max(self.state.turn,e.turn)
+  elseif e.kind=='speech' then
+    self.state.turn=math.max(self.state.turn,e.turn)
+    self.state.transcript[#self.state.transcript+1]={character=e.character,text=e.text}
+  elseif e.kind=='knowledge' then self.state.knowledge[e.character][e.fact]=e.fact_value end
+end
+function Engine:replay(events) for _,e in ipairs(events) do self:apply(e) end end
+function Engine:projection(id, turn, current_dm, beat)
+  local p=personas.get(id); assert(p,'unknown persona')
+  local known={}; for k,v in pairs(self.state.knowledge[id]) do known[k]=v end
+  return {version=1,turn=turn,recipient=id,persona={name=p.name,age=p.age,style=p.style},
+    mood=self.state.moods[id],known=known,current_dm=current_dm,scene_beat=beat}
+end
+function Engine:prompt(id)
+  local p=self:projection(id,self.state.turn,nil,self.state.beat)
+  local parts={p.persona.name,tostring(p.persona.age),p.persona.style,p.mood,p.scene_beat or ''}
+  for k,v in pairs(p.known) do parts[#parts+1]=k..'='..v end
+  return table.concat(parts,' | ')
+end
+function Engine:propose(id, action)
+  assert(personas.get(id),'unknown persona')
+  assert(type(action)=='table' and action.kind=='speech' and type(action.text)=='string' and #action.text>0 and #action.text<=500,'invalid action proposal')
+  assert(not action.text:find('[\t\r\n]'),'speech contains forbidden delimiter')
+  local e={kind='speech',turn=self.state.turn+1,character=id,text=action.text}
+  self.store:append({e}); self:apply(e); return e.text
+end
+function Engine:validate_proposal(role, proposal, turn, character)
+  assert(type(proposal)=='table' and proposal.version==1 and proposal.turn==turn,'invalid or stale proposal envelope')
+  if role=='Scene' then
+    assert(proposal.kind=='scene_beat' and type(proposal.text)=='string' and #proposal.text>0 and #proposal.text<=300,'invalid scene proposal')
+  elseif role=='Character' then
+    assert(proposal.kind=='speech' and proposal.character==character and type(proposal.text)=='string' and #proposal.text>0 and #proposal.text<=500,'invalid character proposal')
+  else error('invalid role') end
+  assert(not proposal.text:find('[\t\r\n]'),'proposal contains forbidden delimiter')
+  return proposal
+end
+local fallback_scene='The café is quiet and warm, with rain at the windows.'
+local fallback_lines={mina='I am listening. Tell me a little more.',ren='I would like to hear more about that.'}
+function Engine:provider_proposal(role, request, turn, character)
+  local ok,result=pcall(self.provider.complete,self.provider,role,request)
+  if not ok or type(result)~='table' or result.ok~=true then return nil end
+  local valid,proposal=pcall(self.validate_proposal,self,role,result.proposal,turn,character)
+  if not valid then return nil end
+  return proposal
+end
+function Engine:generate(character, turn, current_dm)
+  -- Scene receives public scene scheduling context only; player text is private
+  -- to the addressed Character and never crosses this boundary.
+  local scene_request={version=1,turn=turn,scene='cafe',public_beat=self.state.beat}
+  local scene=self:provider_proposal('Scene',scene_request,turn,character)
+  if not scene then scene={version=1,kind='scene_beat',turn=turn,text=self.state.beat or fallback_scene} end
+  local request=self:projection(character,turn,current_dm,scene.text)
+  -- Opt-in fixture only. Scene supplies a concept, never a trusted header or packed bytes.
+  if self.public_beat_codec and scene.public_cue=='concept-quiet-tone' then
+    local h={version=1,kind='scene_beat',visibility='public',event_id='scene-'..turn,revision=turn}
+    local envelope=assert(self.public_beat_codec.seal(h,scene.public_cue))
+    local cue=assert(self.public_beat_codec.open(envelope,turn,{}))
+    request.scene_beat=nil
+    request.scene_cue={concept_id=cue.concept_id,revision=cue.revision}
+  end
+  local speech=self:provider_proposal('Character',request,turn,character)
+  if not speech then speech={version=1,kind='speech',turn=turn,character=character,text=fallback_lines[character]} end
+  return scene,speech
+end
+function Engine:play(id)
+  assert(not self.busy,'inference queue already processing'); assert(personas.get(id),'unknown persona')
+  self.busy=true
+  local turn=self.state.turn+1
+  local scene_proposal,speech=self:generate(id,turn,'cafe')
+  local scene={kind='scene_beat',turn=turn,text=scene_proposal.text}
+  self.store:append({scene}); self:apply(scene)
+  self.queue[#self.queue+1]={role='Scene',input='cafe'}
+  self.queue[#self.queue+1]={role=id,input=self:prompt(id)}
+  local reply=self:propose(id,{kind='speech',text=speech.text})
+  self.busy=false
+  return scene.text,reply
+end
+function Engine:remember(id,key,value)
+  assert(personas.get(id) and type(key)=='string' and type(value)=='string')
+  assert(not (key..value):find('[\t\r\n]'),'knowledge contains forbidden delimiter')
+  local e={kind='knowledge',turn=self.state.turn,character=id,fact=key,fact_value=value}
+  self.store:append({e}); self:apply(e)
+end
+function Engine:ingress(input)
+  assert(type(input)=='table' and type(input.id)=='string' and #input.id>0 and #input.id<=100,'invalid input ID')
+  assert(input.channel=='dm' or input.channel=='room','invalid channel')
+  assert(input.sender=='player' and type(input.text)=='string' and #input.text>0 and #input.text<=500,'invalid input')
+  assert(not input.text:find('[\t\r\n]'),'input contains forbidden delimiter')
+  if self.state.seen[input.id] then return false,'duplicate' end
+  local character=input.character or 'mina'
+  assert(personas.get(character),'invalid recipient')
+  local turn=self.state.turn+1
+  local scene_proposal,speech
+  if input.channel=='dm' then scene_proposal,speech=self:generate(character,turn,input.text) end
+  local event={kind='input',turn=turn,character=character,text=input.text,input_id=input.id,channel=input.channel,sender=input.sender}
+  local reply
+  local events={event}
+  if input.channel=='dm' then
+    local scene_event={kind='scene_beat',turn=turn,text=scene_proposal.text}
+    local speech_event={kind='speech',turn=turn,character=character,text=speech.text}
+    events[#events+1]=scene_event; events[#events+1]=speech_event; reply=speech.text
+  else
+    reply=character..' is listening in the café.'
+  end
+  self.store:commit_turn(events,{{input_id=input.id,channel=input.channel,recipient=input.channel=='dm' and 'player' or 'room',text=reply}})
+  for _,e in ipairs(events) do self:apply(e) end
+  return true,reply
+end
+return Engine
