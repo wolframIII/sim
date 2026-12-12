@@ -50,9 +50,9 @@ class ModelFixture(BaseHTTPRequestHandler):
             if "Write the next public café beat" in prompt:
                 content = "Rain taps against the café windows."
             elif "You are Mina (" in prompt:
-                content = "Mina: The rain makes this café feel cozy."
+                content = "The rain makes this café feel cozy."
             elif "You are Ren (" in prompt:
-                content = "Ren: At least the espresso is still trying."
+                content = "At least the espresso is still trying."
             else:
                 self.send_error(400)
                 return
@@ -89,6 +89,8 @@ try:
             "/dm ren REN_CURRENT_HTTP_DM_MARKER",
             "/dm mina SYNTHETIC_HTTP_FAILURE_TRIGGER",
             "/dm ren SYNTHETIC_HTTP_TIMEOUT_TRIGGER",
+            "/room PUBLIC_ROOM_REPLAY_CHECK",
+            "/privacy",
             "/quit",
             "",
         ])
@@ -101,6 +103,8 @@ try:
         assert "Ren: At least the espresso is still trying." in run.stdout
         assert "Mina: I am listening. Tell me a little more." in run.stdout
         assert "Ren: I would like to hear more about that." in run.stdout
+        assert "café: mina is listening in the café." in run.stdout
+        assert "PRIVACY PASS" in run.stdout
         assert "SYNTHETIC_RAW_HTTP_DIAGNOSTIC_DO_NOT_PERSIST" not in run.stdout + run.stderr
         match = re.search(r"SQLite session: (.+)", run.stdout)
         assert match, run.stdout
@@ -130,17 +134,45 @@ try:
 
     # A new Lua process reopens the canonical SQLite session after both provider failures.
     reopen = subprocess.run(["/usr/bin/lua", "scripts/play_fixture.lua", "--db", str(db_path)],
-                            cwd=ROOT, input="/state\n/quit\n", text=True,
+                            cwd=ROOT, input="/state\n/privacy\n/roomlog\n/quit\n", text=True,
                             capture_output=True, timeout=10, check=False)
     assert reopen.returncode == 0, reopen.stderr
-    assert "Turn 4 | café" in reopen.stdout
+    assert "Turn 5 | café" in reopen.stdout
+    assert "PRIVACY PASS" in reopen.stdout
+    assert "Room turn 5 | You: PUBLIC_ROOM_REPLAY_CHECK | Café: mina is listening in the café." in reopen.stdout
     with sqlite3.connect(db_path) as db:
-        events = db.execute("SELECT kind, turn, text FROM events ORDER BY seq").fetchall()
-        outbox = db.execute("SELECT text FROM outbox ORDER BY seq").fetchall()
-    assert sum(kind == "speech" for kind, _turn, _text in events) == 4
+        events = db.execute("SELECT kind, turn, character, text, fact_value FROM events ORDER BY seq").fetchall()
+        outbox = db.execute("SELECT channel, recipient, text FROM outbox ORDER BY seq").fetchall()
+        integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+    assert sum(kind == "speech" for kind, _turn, _character, _text, _fact in events) == 4
+    assert integrity == "ok", integrity
+    speeches = [(character, text) for kind, _turn, character, text, _fact in events if kind == "speech"]
+    assert speeches == [
+        ("mina", "The rain makes this café feel cozy."),
+        ("ren", "At least the espresso is still trying."),
+        ("mina", "I am listening. Tell me a little more."),
+        ("ren", "I would like to hear more about that."),
+    ], speeches
+    private_facts = {(character, fact) for kind, _turn, character, _text, fact in events if kind == "knowledge"}
+    assert ("mina", "MINA_PRIVATE_HTTP_MARKER") in private_facts
+    assert ("ren", "REN_PRIVATE_HTTP_MARKER") in private_facts
+    room_rows = [row for row in outbox if row[0] == "room"]
+    assert room_rows == [("room", "room", "mina is listening in the café.")], room_rows
+    dm_rows = [row for row in outbox if row[0] == "dm"]
+    assert dm_rows == [("dm", "player", text) for _character, text in speeches], dm_rows
+    assert len(outbox) == 5
+    public_texts = [text for _channel, _recipient, text in outbox] + [text for _character, text in speeches]
+    assert all("MINA_PRIVATE_HTTP_MARKER" not in value
+               and "REN_PRIVATE_HTTP_MARKER" not in value
+               and "MINA_CURRENT_HTTP_DM_MARKER" not in value
+               and "REN_CURRENT_HTTP_DM_MARKER" not in value
+               and "SYNTHETIC_HTTP_FAILURE_TRIGGER" not in value
+               and "SYNTHETIC_HTTP_TIMEOUT_TRIGGER" not in value
+               and "SYNTHETIC_RAW_HTTP_DIAGNOSTIC_DO_NOT_PERSIST" not in value
+               for value in public_texts)
     assert not any("SYNTHETIC_RAW_HTTP_DIAGNOSTIC_DO_NOT_PERSIST" in str(row)
                    for row in events + outbox)
-    print("PASS: Lua CLI → DCBM adapter → loopback bridge → HTTP fixture; serial roles, privacy, fallback, SQLite reopen")
+    print("PASS: Lua CLI → DCBM adapter → loopback bridge → HTTP fixture; serial roles, provider fallbacks, private room egress, SQLite replay")
 finally:
     server.shutdown()
     server.server_close()
