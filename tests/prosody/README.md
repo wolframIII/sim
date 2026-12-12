@@ -26,9 +26,12 @@ delivery. The container uses its own SQLite database and an internal-only
 Podman network. The smoke remains optional and is not part of GitHub Actions,
 which runs without Podman or nbxmpp.
 
-`bash tests/prosody/verify-dbi-store.sh` checks the Lua DBI schema migration,
-transaction rollback, privacy projection, close/reopen replay, a quiesced
-SQLite backup-copy/restore with pending stable-ID rows, and repeat delivery
-acknowledgment. It requires the cached Prosody image and does not install or
-pull packages. The file-copy check is taken after a WAL checkpoint; it does not
-test an online backup while writers are active.
+`bash tests/prosody/verify-dbi-store.sh` creates a synthetic database through
+the playable CLI, takes a consistent SQLite backup, and opens the copy with Lua
+DBI. It checks replay of both personas and room state, private-memory
+projection, duplicate suppression, a new typed DM/outbox write and stable
+delivery IDs; a host check confirms the original CLI database is unchanged. The
+same test also covers legacy-schema migration, rollback, repeat delivery
+acknowledgment and a quiesced DBI backup-copy/restore. It requires the cached
+Prosody image and does not install or pull packages. These are closed-database
+copies after writers stop; online backup while writers are active is untested.

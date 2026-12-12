@@ -104,6 +104,67 @@ local duplicate, reason = resumed_engine:ingress({id='dbi-dm-1',channel='dm',sen
 assert(not duplicate and reason == 'duplicate')
 resumed_store:close()
 
+local cli_database = arg[2]
+if cli_database then
+  local cli_store = Store.open(cli_database)
+  local cli_events = cli_store:load()
+  assert(#cli_events == 9, 'expected typed events created by the playable CLI')
+  local mina_input_id, ren_input_id
+  for _, event in ipairs(cli_events) do
+    if event.kind == 'input' and event.channel == 'dm' then
+      if event.character == 'mina' then mina_input_id = event.input_id end
+      if event.character == 'ren' then ren_input_id = event.input_id end
+    end
+  end
+  assert(mina_input_id and ren_input_id, 'CLI DM event identities were not replayed')
+
+  local cli_engine = Engine.new(cli_store, Provider.new())
+  assert(cli_engine.state.turn == 3)
+  assert(cli_engine.state.knowledge.mina.origin == 'MINA_CLI_PRIVATE_MARKER')
+  assert(cli_engine.state.knowledge.ren.origin == 'REN_CLI_PRIVATE_MARKER')
+  assert(#cli_engine.state.transcript == 2)
+  local mina_projection = cli_engine:projection('mina', 4, 'test only', cli_engine.state.beat)
+  local ren_projection = cli_engine:projection('ren', 4, 'test only', cli_engine.state.beat)
+  assert(mina_projection.known.origin == 'MINA_CLI_PRIVATE_MARKER')
+  assert(not tostring(mina_projection.known.origin):find('REN_CLI_PRIVATE_MARKER',1,true))
+  assert(ren_projection.known.origin == 'REN_CLI_PRIVATE_MARKER')
+  assert(not tostring(ren_projection.known.origin):find('MINA_CLI_PRIVATE_MARKER',1,true))
+
+  local cli_outbox = cli_store:outbox()
+  assert(#cli_outbox == 3)
+  assert(cli_outbox[1].character == 'mina'
+    and cli_outbox[1].delivery_id == mina_input_id .. ':dm:player')
+  assert(cli_outbox[2].character == 'ren'
+    and cli_outbox[2].delivery_id == ren_input_id .. ':dm:player')
+  assert(cli_outbox[3].channel == 'room' and cli_outbox[3].character == nil)
+  assert(#cli_store:pending() == 3)
+  local room_projection = cli_store:public_room()
+  assert(room_projection:find('PUBLIC_CLI_ROOM_MARKER',1,true))
+  assert(not room_projection:find('MINA_CLI_PRIVATE_MARKER',1,true))
+  assert(not room_projection:find('REN_CLI_PRIVATE_MARKER',1,true))
+
+  local repeated, repeated_reason = cli_engine:ingress({id=mina_input_id,
+    channel='dm',sender='player',character='mina',text='duplicate CLI input'})
+  assert(not repeated and repeated_reason == 'duplicate')
+  local added, added_reply = cli_engine:ingress({id='DBI_CLI_COPY_TURN',
+    channel='dm',sender='player',character='mina',text='DBI_CLI_COPY_PRIVATE_DM'})
+  assert(added and type(added_reply) == 'string')
+  local after_outbox = cli_store:outbox()
+  assert(#after_outbox == 4 and after_outbox[4].character == 'mina'
+    and after_outbox[4].delivery_id == 'DBI_CLI_COPY_TURN:dm:player')
+  cli_store:close()
+
+  local checkpoint_db = assert(DBI.Connect('SQLite3', cli_database))
+  checkpoint_db:autocommit(true)
+  local checkpoint = assert(checkpoint_db:prepare('PRAGMA wal_checkpoint(TRUNCATE)'))
+  assert(checkpoint:execute())
+  local checkpoint_result = checkpoint:fetch(true)
+  assert(checkpoint_result and tonumber(checkpoint_result.busy) == 0,
+    'copied CLI database WAL checkpoint did not complete')
+  checkpoint:close()
+  checkpoint_db:close()
+end
+
 -- Restoring and delivering the copy must not mutate the source database.
 local source_store = Store.open(path)
 assert(#source_store:pending() == 2 and #source_store:fake_receipts() == 0)
