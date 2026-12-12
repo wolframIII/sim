@@ -17,7 +17,7 @@ jobs:
       - name: Install Lua 5.4
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4
+          sudo apt-get install -y lua5.4 lua-socket
           sudo ln -sf /usr/bin/lua5.4 /usr/bin/lua
       - name: Run offline fixture checks
         run: |
@@ -31,4 +31,5 @@ jobs:
           python3 tests/verify_playable_cli.py
           python3 tests/verify_provider_deadline.py
           python3 tests/verify_local_http_provider.py
+          python3 tests/verify_lua_http_provider.py
           python3 tests/verify_xmpp_fixture.py

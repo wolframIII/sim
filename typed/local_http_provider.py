@@ -4,11 +4,13 @@ JSON is used only at this external HTTP boundary. Prompts are already projected
 by typed.dcbm_model_adapter; provider diagnostics are intentionally discarded.
 """
 from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from urllib.parse import urlsplit
 import urllib.error
 import urllib.request
 import socket
+import threading
 
 
 @dataclass(frozen=True)
@@ -67,3 +69,94 @@ class LocalHTTPProvider:
             return ProviderResult("timeout", failure_code="deadline_exceeded")
         except (OSError, ValueError, json.JSONDecodeError):
             return ProviderResult("error", failure_code="provider_error")
+
+
+class ProviderBridge:
+    """Loopback-only framed bridge for the Lua typed provider interface."""
+
+    def __init__(self, provider: LocalHTTPProvider):
+        self.provider = provider
+        self._lock = threading.Lock()
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                if self.path != "/generate" or self.headers.get("Content-Type") != "application/vnd.scenesim.prompt-v1":
+                    self._reply(404, b"")
+                    return
+                try:
+                    size = int(self.headers.get("Content-Length", "-1"))
+                    if size < 0 or size > 4200:
+                        self._reply(413, b"")
+                        return
+                    body = self.rfile.read(size)
+                    first = body.find(b"\n")
+                    second = body.find(b"\n", first + 1) if first >= 0 else -1
+                    if first < 0 or second < 0 or body[:first] != b"MIND":
+                        self._reply(400, b"")
+                        return
+                    length_text = body[first + 1:second]
+                    if not length_text.isdigit():
+                        self._reply(400, b"")
+                        return
+                    prompt_length = int(length_text)
+                    prompt = body[second + 1:]
+                    if prompt_length != len(prompt) or not 1 <= prompt_length <= 4096:
+                        self._reply(400, b"")
+                        return
+                    try:
+                        prompt_text = prompt.decode("utf-8", errors="strict")
+                    except UnicodeDecodeError:
+                        self._reply(400, b"")
+                        return
+                    try:
+                        with owner._lock:
+                            result = owner.provider.generate({"capability": "mind", "input": prompt_text})
+                    except Exception:
+                        self._reply(200, b"ERROR\n0\n")
+                        return
+                    if result.status == "success" and result.text is not None:
+                        value = result.text.encode("utf-8")
+                        if len(value) <= 4096:
+                            self._reply(200, b"OK\n" + str(len(value)).encode("ascii") + b"\n" + value)
+                        else:
+                            self._reply(200, b"ERROR\n18\nresponse_too_large")
+                    elif result.status == "timeout":
+                        self._reply(200, b"TIMEOUT\n0\n")
+                    else:
+                        self._reply(200, b"ERROR\n0\n")
+                except (OSError, ValueError):
+                    self._reply(400, b"")
+
+            def _reply(self, status: int, body: bytes):
+                try:
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/vnd.scenesim.result-v1")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                except OSError:
+                    pass
+
+            def log_message(self, *_args):
+                pass
+
+        class LoopbackHTTPServer(ThreadingHTTPServer):
+            daemon_threads = True
+
+        self.server = LoopbackHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    @property
+    def url(self) -> str:
+        host, port = self.server.server_address
+        return f"http://{host}:{port}/generate"
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_args):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)

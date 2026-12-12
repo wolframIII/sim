@@ -14,7 +14,18 @@ local function contains(value,needle)
   if type(value)=='table' then for k,v in pairs(value) do if contains(k,needle) or contains(v,needle) then return true end end end
   return false
 end
-local path=database_path(); local store=Store.open(path); local engine=Engine.new(store)
+local provider, provider_label
+local bridge_url=os.getenv('SCENESIM_PROVIDER_BRIDGE_URL')
+if bridge_url and bridge_url~='' then
+  package.path='vendor/dcbm/?.lua;vendor/dcbm/?/init.lua;'..package.path
+  local ModelProvider=require('typed.local_http_provider')
+  local DCBMAdapter=require('typed.dcbm_model_adapter')
+  provider=DCBMAdapter.new(ModelProvider.new(bridge_url))
+  provider_label='local HTTP provider through loopback bridge'
+else
+  provider_label='deterministic fixture provider'
+end
+local path=database_path(); local store=Store.open(path); local engine=Engine.new(store,provider)
 local serial=0; local session=string.format('cli-%d-%04d',os.time(),math.random(0,9999))
 local function help()
   print('Commands: /dm mina|ren <message> | /room <message> | /remember mina|ren <key>=<value> | /roomlog | /state | /privacy | /help | /quit')
@@ -38,7 +49,7 @@ local function state_summary()
 end
 print('SceneSim café fixture — Mina (26) and Ren (28)')
 print('SQLite session: '..path)
-print('Fixture providers are deterministic; state and private memories stay in this local session DB.')
+print('Provider: '..provider_label..'. State and private memories stay in this local session DB.')
 state_summary(); help()
 for line in io.lines() do
   local command,rest=line:match('^/(%S+)%s*(.-)%s*$')
