@@ -41,5 +41,5 @@ with sqlite3.connect(source) as source_db, sqlite3.connect(copy) as backup_db:
 with sqlite3.connect(copy) as copied:
     event_count = copied.execute("SELECT count(*) FROM events").fetchone()[0]
     outbox_count = copied.execute("SELECT count(*) FROM outbox").fetchone()[0]
-assert event_count == 9 and outbox_count == 3
+assert event_count == 8 and outbox_count == 3
 print("PASS: playable CLI created a typed SQLite source and a consistent backup copy")

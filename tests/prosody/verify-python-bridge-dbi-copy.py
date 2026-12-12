@@ -31,7 +31,7 @@ initial_events = [line.split("\t") for line in bridge_output(source, "read").spl
 initial_outbox = [line.split("\t") for line in bridge_output(source, "outbox").splitlines()]
 initial_pending = [line.split("\t") for line in bridge_output(source, "pending").splitlines()]
 initial_room = bridge_output(source, "public_room")
-assert len(initial_events) == 12
+assert len(initial_events) == 10
 assert len(initial_outbox) == 4
 assert len(initial_pending) == 4
 assert any(row[6] == "DBI_CLI_COPY_TURN" for row in initial_events)
@@ -60,7 +60,7 @@ final_events = [line.split("\t") for line in bridge_output(source, "read").split
 final_outbox = [line.split("\t") for line in bridge_output(source, "outbox").splitlines()]
 final_pending = [line.split("\t") for line in bridge_output(source, "pending").splitlines()]
 final_room = bridge_output(source, "public_room")
-assert len(final_events) == 15
+assert len(final_events) == 12
 assert any(row[6] == "PY_BRIDGE_COPY_TURN" for row in final_events)
 assert len(final_outbox) == 5
 assert final_outbox[4][0:3] == ["PY_BRIDGE_COPY_TURN", "dm", "player"]
@@ -94,6 +94,6 @@ assert rows(source, "SELECT delivery_id,recipient FROM fake_receipts ORDER BY de
     backup,
     "SELECT delivery_id,recipient FROM fake_receipts ORDER BY delivery_id",
 )
-assert len(bridge_output(backup, "read").splitlines()) == 15
+assert len(bridge_output(backup, "read").splitlines()) == 12
 assert len(bridge_output(backup, "outbox").splitlines()) == 5
 print("PASS: Python SQLite backup restores the DBI and bridge writes")

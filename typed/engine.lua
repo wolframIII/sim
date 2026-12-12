@@ -80,12 +80,18 @@ function Engine:provider_proposal(role, request, turn, character)
   if not valid then return nil end
   return proposal
 end
-function Engine:generate(character, turn, current_dm, invitation)
-  -- Scene receives public scene scheduling context only; player text is private
-  -- to the addressed Character and never crosses this boundary.
-  local scene_request={version=1,turn=turn,scene='cafe',public_beat=self.state.beat}
-  local scene=self:provider_proposal('Scene',scene_request,turn,character)
-  if not scene then scene={version=1,kind='scene_beat',turn=turn,text=self.state.beat or fallback_scene} end
+function Engine:generate(character, turn, current_dm, invitation, schedule_scene)
+  -- Scene runs when the café beat has not been established. Ordinary private
+  -- DMs reuse it; player text and private turn count do not trigger Scene.
+  if schedule_scene == nil then schedule_scene = self.state.beat == nil end
+  local scene
+  if schedule_scene then
+    local scene_request={version=1,turn=turn,scene='cafe',public_beat=self.state.beat}
+    scene=self:provider_proposal('Scene',scene_request,turn,character)
+    if not scene then scene={version=1,kind='scene_beat',turn=turn,text=self.state.beat or fallback_scene} end
+  else
+    scene={version=1,kind='scene_beat',turn=turn,text=self.state.beat}
+  end
   local request=self:projection(character,turn,current_dm,scene.text,invitation)
   -- Opt-in fixture only. Scene supplies a concept, never a trusted header or packed bytes.
   if self.public_beat_codec and scene.public_cue=='concept-quiet-tone' then
@@ -97,15 +103,17 @@ function Engine:generate(character, turn, current_dm, invitation)
   end
   local speech=self:provider_proposal('Character',request,turn,character)
   if not speech then speech={version=1,kind='speech',turn=turn,character=character,text=fallback_lines[character]} end
-  return scene,speech
+  return scene,speech,schedule_scene
 end
 function Engine:play(id)
   assert(not self.busy,'inference queue already processing'); assert(personas.get(id),'unknown persona')
   self.busy=true
   local turn=self.state.turn+1
-  local scene_proposal,speech=self:generate(id,turn,'cafe')
-  local scene={kind='scene_beat',turn=turn,text=scene_proposal.text}
-  self.store:append({scene}); self:apply(scene)
+  local scene_proposal,speech,scene_scheduled=self:generate(id,turn,'cafe')
+  if scene_scheduled then
+    local scene={kind='scene_beat',turn=turn,text=scene_proposal.text}
+    self.store:append({scene}); self:apply(scene)
+  end
   local reply=self:propose(id,{kind='speech',text=speech.text})
   self.busy=false
   return scene.text,reply
@@ -132,14 +140,15 @@ function Engine:ingress(input)
       and not input.activity:find('[\t\r\n]'),'invalid invitation')
     invitation={id=input.id..':invitation',activity=input.activity,status='open'}
   else assert(input.intent==nil,'invalid input intent') end
-  if input.channel=='dm' then scene_proposal,speech=self:generate(character,turn,input.text,invitation) end
+  local scene_scheduled=false
+  if input.channel=='dm' then scene_proposal,speech,scene_scheduled=self:generate(character,turn,input.text,invitation) end
   local event={kind='input',turn=turn,character=character,text=input.text,input_id=input.id,channel=input.channel,sender=input.sender}
   local reply
   local events={event}
   if input.channel=='dm' then
-    local scene_event={kind='scene_beat',turn=turn,text=scene_proposal.text}
     local speech_event={kind='speech',turn=turn,character=character,text=speech.text}
-    events[#events+1]=scene_event; events[#events+1]=speech_event; reply=speech.text
+    if scene_scheduled then events[#events+1]={kind='scene_beat',turn=turn,text=scene_proposal.text} end
+    events[#events+1]=speech_event; reply=speech.text
     if invitation then
       events[#events+1]={kind='invitation',turn=turn,character=character,text=invitation.activity,fact=invitation.id,fact_value='open'}
       if speech.action and speech.action.status~='open' then

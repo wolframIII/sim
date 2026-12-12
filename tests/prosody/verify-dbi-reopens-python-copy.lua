@@ -6,7 +6,7 @@ local Engine = require('engine')
 local path = assert(arg[1], 'provide the Python bridge backup copy')
 local store = Store.open(path)
 local events = store:load()
-assert(#events == 15, 'DBI did not read Python bridge event rows from backup')
+assert(#events == 12, 'DBI did not read Python bridge event rows from backup')
 
 local engine = Engine.new(store)
 assert(engine.state.turn == 5)

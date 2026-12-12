@@ -113,21 +113,25 @@ try:
     roles = ["Scene" if "Write the next public café beat" in prompt else
              ("Character:mina" if "You are Mina (" in prompt else "Character:ren")
              for prompt in prompts]
-    assert roles == ["Scene", "Character:mina", "Scene", "Character:ren",
-                     "Scene", "Character:mina", "Scene", "Character:ren"], roles
+    assert roles == ["Scene", "Character:mina", "Character:ren",
+                     "Character:mina", "Character:ren"], roles
     assert max_active == 1, f"provider calls overlapped: max={max_active}"
     assert "MINA_CURRENT_HTTP_DM_MARKER" not in prompts[0]
-    assert "REN_CURRENT_HTTP_DM_MARKER" not in prompts[2]
-    assert "SYNTHETIC_HTTP_FAILURE_TRIGGER" not in prompts[4]
-    assert "SYNTHETIC_HTTP_TIMEOUT_TRIGGER" not in prompts[6]
+    assert "REN_CURRENT_HTTP_DM_MARKER" not in prompts[0]
+    assert "SYNTHETIC_HTTP_FAILURE_TRIGGER" not in prompts[0]
+    assert "SYNTHETIC_HTTP_TIMEOUT_TRIGGER" not in prompts[0]
     assert "MINA_PRIVATE_HTTP_MARKER" in prompts[1]
     assert "REN_PRIVATE_HTTP_MARKER" not in prompts[1]
-    assert "REN_CURRENT_HTTP_DM_MARKER" in prompts[3]
-    assert "REN_PRIVATE_HTTP_MARKER" in prompts[3]
-    assert "MINA_PRIVATE_HTTP_MARKER" not in prompts[3]
-    assert "MINA_PRIVATE_HTTP_MARKER" in prompts[5]
-    assert "REN_PRIVATE_HTTP_MARKER" not in prompts[5]
-    for prompt in (prompts[0], prompts[2], prompts[4], prompts[6]):
+    assert "REN_CURRENT_HTTP_DM_MARKER" in prompts[2]
+    assert "REN_PRIVATE_HTTP_MARKER" in prompts[2]
+    assert "MINA_PRIVATE_HTTP_MARKER" not in prompts[2]
+    assert "MINA_PRIVATE_HTTP_MARKER" in prompts[3]
+    assert "REN_PRIVATE_HTTP_MARKER" not in prompts[3]
+    assert "SYNTHETIC_HTTP_FAILURE_TRIGGER" in prompts[3]
+    assert "REN_PRIVATE_HTTP_MARKER" in prompts[4]
+    assert "MINA_PRIVATE_HTTP_MARKER" not in prompts[4]
+    assert "SYNTHETIC_HTTP_TIMEOUT_TRIGGER" in prompts[4]
+    for prompt in (prompts[0],):
         assert "MINA_PRIVATE_HTTP_MARKER" not in prompt
         assert "REN_PRIVATE_HTTP_MARKER" not in prompt
     time.sleep(0.25)
