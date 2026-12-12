@@ -17,7 +17,7 @@ jobs:
       - name: Install Lua 5.4
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4
+          sudo apt-get install -y lua5.4 lua-socket
           sudo ln -sf /usr/bin/lua5.4 /usr/bin/lua
       - name: Run offline fixture checks
         run: |
