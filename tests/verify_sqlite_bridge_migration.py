@@ -59,4 +59,15 @@ with tempfile.TemporaryDirectory(prefix="scenesim-store-migration-") as temp:
             ("new-input", "ren", "new-input:dm:player", 0),
         ], rows
 
-print("PASS: Python SQLite bridge migrates legacy outbox and preserves stable pending delivery")
+    invitation_event = "invitation\t2\tmina\tcoffee\tlegacy-invite\tpending\t\t\t\n"
+    subprocess.run(
+        ["python3", str(ROOT / "typed/sqlite_bridge.py"), str(db_path), "append"],
+        input=invitation_event, check=True, capture_output=True, text=True,
+    )
+    with sqlite3.connect(db_path) as db:
+        replayed = db.execute(
+            "SELECT kind,character,text,fact,fact_value FROM events WHERE kind='invitation'"
+        ).fetchall()
+        assert replayed == [("invitation", "mina", "coffee", "legacy-invite", "pending")], replayed
+
+print("PASS: Python SQLite bridge migrates legacy event/outbox schemas and preserves pending state")

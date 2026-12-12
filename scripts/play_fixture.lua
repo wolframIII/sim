@@ -28,7 +28,7 @@ end
 local path=database_path(); local store=Store.open(path); local engine=Engine.new(store,provider)
 local serial=0; local session=string.format('cli-%d-%04d',os.time(),math.random(0,9999))
 local function help()
-  print('Commands: /dm mina|ren <message> | /room <message> | /remember mina|ren <key>=<value> | /roomlog | /state | /privacy | /help | /quit')
+  print('Commands: /dm mina|ren <message> | /invite mina|ren <activity> | /invitations | /room <message> | /remember mina|ren <key>=<value> | /roomlog | /state | /privacy | /help | /quit')
 end
 local function check_privacy()
   for _,target in ipairs({'mina','ren'}) do
@@ -65,6 +65,13 @@ for line in io.lines() do
         print('Room turn '..turn..' | You: '..input..' | Café: '..reply)
       end
     end
+  elseif command=='invitations' then
+    local ids={}; for id in pairs(engine.state.invitations) do ids[#ids+1]=id end; table.sort(ids)
+    if #ids==0 then print('No invitations yet.') else
+      for _,id in ipairs(ids) do local invitation=engine.state.invitations[id]
+        print(string.format('Invitation %s | %s | %s | %s',id,invitation.character,invitation.status,invitation.activity))
+      end
+    end
   elseif command=='privacy' then
     local okay,who=check_privacy()
     if okay then print('PRIVACY PASS: each Character projection and Scene request excludes other private memories')
@@ -81,6 +88,18 @@ for line in io.lines() do
       serial=serial+1
       local call_ok,accepted,result=pcall(engine.ingress,engine,{id=string.format('%s-%04d',session,serial),channel='dm',sender='player',character=id,text=message})
       if call_ok and accepted then print(personas.get(id).name..': '..result); state_summary() else print('Turn failed: '..tostring(call_ok and result or accepted)) end
+    end
+  elseif command=='invite' then
+    local id,activity=rest:match('^(%S+)%s+(.+)$')
+    if not personas.get(id) or not activity or #activity>120 then print('Usage: /invite mina|ren <activity (up to 120 characters)>')
+    else
+      serial=serial+1
+      local call_ok,accepted,result=pcall(engine.ingress,engine,{id=string.format('%s-%04d',session,serial),channel='dm',sender='player',character=id,text='Would you like to '..activity..'?',intent='invite',activity=activity})
+      if call_ok and accepted then
+        local invitation=engine.state.invitations[session..string.format('-%04d',serial)..':invitation']
+        print(personas.get(id).name..': '..result)
+        print('Invitation '..(invitation and invitation.status or 'open')..' | '..activity)
+      else print('Invitation failed: '..tostring(call_ok and result or accepted)) end
     end
   elseif command=='room' then
     if rest=='' then print('Usage: /room <message>') else

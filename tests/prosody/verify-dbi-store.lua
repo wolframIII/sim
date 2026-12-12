@@ -16,7 +16,9 @@ for _, suffix in ipairs({'', '-wal', '-shm'}) do os.remove(legacy_path .. suffix
 local legacy_db = assert(DBI.Connect('SQLite3', legacy_path))
 legacy_db:autocommit(true)
 assert(DBI.Do(legacy_db, [[CREATE TABLE events (
-  seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, turn INTEGER NOT NULL,
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK(kind IN ('scene_beat','speech','knowledge','input')),
+  turn INTEGER NOT NULL,
   character TEXT, text TEXT, fact TEXT, fact_value TEXT, input_id TEXT UNIQUE,
   channel TEXT, sender TEXT)]]))
 assert(DBI.Do(legacy_db, [[CREATE TABLE outbox (
@@ -26,11 +28,17 @@ assert(DBI.Do(legacy_db, [[CREATE TABLE outbox (
 assert(DBI.Do(legacy_db, [[INSERT INTO outbox
   (input_id,channel,recipient,text,delivery_id,acknowledged)
   VALUES('old-input','dm','player','old response','old-input:dm:player',0)]]))
+assert(DBI.Do(legacy_db, [[INSERT INTO events(kind,turn,character,text)
+  VALUES('speech',1,'mina','legacy reply')]]))
 legacy_db:close()
 local migrated = Store.open(legacy_path)
 local old_rows = migrated:outbox()
 assert(#old_rows == 1 and old_rows[1].character == nil
   and old_rows[1].delivery_id == 'old-input:dm:player' and not old_rows[1].acknowledged)
+assert(#migrated:load() == 1 and migrated:load()[1].text == 'legacy reply')
+migrated:append({{kind='invitation',turn=1,character='mina',text='coffee',
+  fact='legacy-invite-1',fact_value='pending'}})
+assert(#migrated:load() == 2, 'DBI event-kind migration did not admit invitation event')
 migrated:close()
 for _, suffix in ipairs({'', '-wal', '-shm'}) do os.remove(legacy_path .. suffix) end
 

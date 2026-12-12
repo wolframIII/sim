@@ -29,7 +29,12 @@ function Provider:complete(role,request)
     end
     assert(request.version==1 and request.persona and request.current_dm,'invalid Character projection')
     local n=((request.turn-1)%#lines[request.recipient])+1
-    return {version=1,kind='speech',turn=request.turn,character=request.recipient,text=lines[request.recipient][n]}
+    local proposal={version=1,kind='speech',turn=request.turn,character=request.recipient,text=lines[request.recipient][n]}
+    if request.invitation then
+      proposal.action={kind='invitation_decision',invitation_id=request.invitation.id,
+        status=request.recipient=='mina' and 'accepted' or 'declined'}
+    end
+    return proposal
   end)
   self.busy=false
   if not ok then return {ok=false,code='provider_error',diagnostic=tostring(result)} end
