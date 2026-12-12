@@ -21,17 +21,20 @@ sender plus origin ID. It confirms one unique delivery per reply and keeps
 private markers out of room output. The fixture sets Prosody to request a
 stream-management acknowledgment for queued stanzas; the client records
 nbxmpp sending the corresponding XEP-0198 `<a/>` response after recovered
-egress. A final host SQLite read verifies the outbox rows and handoff flags
-persisted.
+egress. It then drops the client's TCP connection without a graceful XMPP
+stream close and reconnects the same nbxmpp session, requiring an XEP-0198
+`<resumed/>` outcome. A final host SQLite read verifies the outbox rows and
+handoff flags persisted.
 
 The outbox flag records that Prosody accepted the stanza for routing; it does
 not mean the XMPP stream or a human acknowledged receipt. The test observes the
-client's SM acknowledgment response separately, but does not prove server-side
-durable receipt of that response, resumable XMPP streams, Gajim's duplicate
-handling, or exactly-once delivery. The synthetic test consumer's duplicate
-filter is only an application-level regression. The container uses its own
-SQLite database and an internal-only Podman network. The smoke remains optional
-and is not part of GitHub Actions, which runs without Podman or nbxmpp.
+client's SM acknowledgment response separately and exercises same-session
+resumption after an abrupt TCP drop. It does not prove server-side durable
+receipt of the client ack, Gajim's duplicate/resumption behavior, or
+exactly-once delivery. The synthetic test consumer's duplicate filter is only
+an application-level regression. The container uses its own SQLite database
+and an internal-only Podman network. The smoke remains optional and is not part
+of GitHub Actions, which runs without Podman or nbxmpp.
 
 `bash tests/prosody/verify-dbi-store.sh` creates a synthetic database through
 the playable CLI, takes a consistent SQLite backup, and opens the copy with Lua
