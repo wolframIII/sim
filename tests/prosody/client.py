@@ -5,6 +5,7 @@ import sys
 from gi.repository import GLib
 from nbxmpp.client import Client
 from nbxmpp.const import ConnectionProtocol, ConnectionType, Mode
+from nbxmpp.namespaces import Namespace
 from nbxmpp.protocol import Message, Presence
 
 
@@ -22,6 +23,20 @@ client.set_mechs(["PLAIN"])
 seen = {"dm": False, "trigger": False, "room": False, "joined": False}
 failure = []
 finished = False
+sm_ack_h_values = []
+sm_ack_progress = {"baseline": None, "wait_scheduled": False, "attempts": 0}
+
+send_nonza = client.send_nonza
+
+
+def observe_nonza(stanza, *args, **kwargs):
+    if (hasattr(stanza, "getName") and stanza.getName() == "a"
+            and stanza.getNamespace() == Namespace.STREAM_MGMT):
+        sm_ack_h_values.append(stanza.getAttr("h"))
+    return send_nonza(stanza, *args, **kwargs)
+
+
+client.send_nonza = observe_nonza
 
 
 def finish(ok, message):
@@ -67,6 +82,19 @@ def on_failure(_client, _signal, *args):
     finish(False, "FAIL: loopback XMPP connection failed")
 
 
+def finish_recovery_after_ack():
+    sm_ack_progress["attempts"] += 1
+    baseline = sm_ack_progress["baseline"]
+    if baseline is not None and len(sm_ack_h_values) > baseline:
+        finish(True, "PASS: SQLite outbox recovery, two DMs, room, and XMPP SM acknowledgment exchange after Prosody restart")
+        return False
+    if sm_ack_progress["attempts"] >= 20:
+        failure.append("nbxmpp did not acknowledge a server stanza after the first recovered DM")
+        finish(False, "FAIL: no post-DM XMPP stream-management acknowledgment observed")
+        return False
+    return True
+
+
 def on_stanza(_client, _signal, stanza):
     joined_presence = (
         stanza.getName() == "presence"
@@ -92,6 +120,7 @@ def on_stanza(_client, _signal, stanza):
             finish(False, "FAIL: recovered DM delivery ID changed")
             return
         seen["dm"] = True
+        sm_ack_progress["baseline"] = len(sm_ack_h_values)
     if kind == "chat" and body == "I'd enjoy that. Shall we pick a day together when we both know our schedules?":
         if stanza.getAttr("id") != "xmpp-dm-ren-restart-trigger:dm:player":
             failure.append("new DM delivery did not keep its stable ID")
@@ -108,7 +137,9 @@ def on_stanza(_client, _signal, stanza):
         if body == "mina is listening in the café.":
             seen["room"] = True
     if seen["dm"] and seen["trigger"] and seen["room"]:
-        finish(True, "PASS: SQLite outbox recovery, two DMs and room reached nbxmpp after Prosody restart")
+        if not sm_ack_progress["wait_scheduled"]:
+            sm_ack_progress["wait_scheduled"] = True
+            GLib.timeout_add(100, finish_recovery_after_ack)
 
 
 client.subscribe("connected", on_connected)
