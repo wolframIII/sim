@@ -21,11 +21,11 @@ class Handler(BaseHTTPRequestHandler):
         size = int(self.headers["Content-Length"])
         body = json.loads(self.rfile.read(size))
         seen.append(body)
-        if body["prompt"].endswith("SYNTHETIC_TIMEOUT"):
+        if body["prompt"] == "SYNTHETIC_TIMEOUT":
             self.close_connection = True
             time.sleep(0.35)
             return
-        elif body["prompt"].endswith("SYNTHETIC_HTTP_ERROR"):
+        elif body["prompt"] == "SYNTHETIC_HTTP_ERROR":
             self.send_response(500)
             self.end_headers()
             self.wfile.write(b"SYNTHETIC_RAW_HTTP_DIAGNOSTIC")
@@ -55,33 +55,25 @@ try:
         except ValueError:
             pass
     provider = LocalHTTPProvider(f"http://{host}:{port}", "fixture-only-token", 0.15)
-    scene_prompt = "SCENESIM-PROMPT/1\nROLE: Scene\nPUBLIC: café"
-    result = provider.generate({"capability": "mind", "input": scene_prompt})
+    result = provider.generate({"capability": "mind", "input": "ROLE: Scene\nPUBLIC: café"})
     assert result.status == "success" and result.text == "The café is warm and quiet."
-    assert seen[-1] == {"prompt": scene_prompt, "stream": False,
-                        "temperature": 0, "n_predict": 32,
-                        "grammar": 'root ::= "SCENESIM/1|SCENE|" content\ncontent ::= [^<>\\n]+',
+    assert seen[-1] == {"prompt": "ROLE: Scene\nPUBLIC: café", "stream": False,
+                        "temperature": 0, "n_predict": 32, "stop": ["\n"],
                         "cache_prompt": False}
-    character_prompt = "SCENESIM-PROMPT/1\nROLE: Character\nPRIVATE_CURRENT_DM"
-    character_result = provider.generate({"capability": "mind", "input": character_prompt})
-    assert character_result.status == "success"
-    assert seen[-1]["grammar"] == 'root ::= "SCENESIM/1|CHARACTER|" content\ncontent ::= [^<>\\n]+'
-    invalid_role = provider.generate({"capability": "mind", "input": "ROLE: Scene\nPUBLIC: café"})
-    assert invalid_role.status == "error" and invalid_role.failure_code == "invalid_request"
 
     start = time.monotonic()
-    timeout = provider.generate({"capability": "mind", "input": "SCENESIM-PROMPT/1\nROLE: Scene\nSYNTHETIC_TIMEOUT"})
+    timeout = provider.generate({"capability": "mind", "input": "SYNTHETIC_TIMEOUT"})
     elapsed = time.monotonic() - start
     assert timeout.status == "timeout" and timeout.failure_code == "deadline_exceeded"
     assert elapsed < 0.5
     time.sleep(0.25)
 
-    error = provider.generate({"capability": "mind", "input": "SCENESIM-PROMPT/1\nROLE: Scene\nSYNTHETIC_HTTP_ERROR"})
+    error = provider.generate({"capability": "mind", "input": "SYNTHETIC_HTTP_ERROR"})
     assert error.status == "error" and error.failure_code == "provider_error"
     assert "SYNTHETIC_RAW_HTTP_DIAGNOSTIC" not in repr(error)
     invalid = provider.generate({"capability": "mind", "input": "x", "private": "unexpected"})
     assert invalid.status == "error" and invalid.failure_code == "invalid_request"
-    assert not any("PRIVATE_MARKER" in call for call in seen)
+    assert not any("private" in call for call in seen)
 finally:
     server.shutdown()
     server.server_close()

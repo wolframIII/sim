@@ -41,17 +41,9 @@ class LocalHTTPProvider:
                 or request["capability"] != "mind" or not isinstance(request["input"], str)
                 or not request["input"] or len(request["input"]) > 4096):
             return ProviderResult("error", failure_code="invalid_request")
-        prompt = request["input"]
-        if prompt.startswith("SCENESIM-PROMPT/1\nROLE: Scene\n"):
-            output_prefix = "SCENESIM/1|SCENE|"
-        elif prompt.startswith("SCENESIM-PROMPT/1\nROLE: Character\n"):
-            output_prefix = "SCENESIM/1|CHARACTER|"
-        else:
-            return ProviderResult("error", failure_code="invalid_request")
-        grammar = f'root ::= "{output_prefix}" content\ncontent ::= [^<>\\n]+'
-        payload = json.dumps({"prompt": prompt, "stream": False,
+        payload = json.dumps({"prompt": request["input"], "stream": False,
                               "temperature": 0, "n_predict": 32,
-                              "grammar": grammar, "cache_prompt": False},
+                              "stop": ["\n"], "cache_prompt": False},
                              separators=(",", ":")).encode("utf-8")
         http_request = urllib.request.Request(
             self.url, data=payload, method="POST",
@@ -65,8 +57,7 @@ class LocalHTTPProvider:
             decoded = json.loads(raw)
             # llama.cpp's /completion response exposes generated text in "content".
             content = decoded.get("content") if isinstance(decoded, dict) else None
-            if (not isinstance(decoded, dict) or decoded.get("truncated") is True
-                    or decoded.get("stopped_limit") is True or not isinstance(content, str)):
+            if not isinstance(content, str):
                 return ProviderResult("error", failure_code="invalid_response")
             return ProviderResult("success", text=content)
         except urllib.error.HTTPError:

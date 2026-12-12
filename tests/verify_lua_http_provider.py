@@ -29,11 +29,7 @@ class ModelFixture(BaseHTTPRequestHandler):
         size = int(self.headers["Content-Length"])
         request = json.loads(self.rfile.read(size))
         assert request == {"prompt": request["prompt"], "stream": False,
-                            "temperature": 0, "n_predict": 32,
-                            "grammar": (('root ::= "SCENESIM/1|SCENE|" content\n'
-                                         'content ::= [^<>\\n]+') if "ROLE: Scene" in request["prompt"]
-                                        else ('root ::= "SCENESIM/1|CHARACTER|" content\n'
-                                              'content ::= [^<>\\n]+')),
+                            "temperature": 0, "n_predict": 32, "stop": ["\n"],
                             "cache_prompt": False}
         prompt = request["prompt"]
         with active_lock:

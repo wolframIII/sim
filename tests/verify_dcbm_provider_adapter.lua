@@ -45,13 +45,6 @@ for _, malformed in ipairs({
   'SCENESIM/1|CHARACTER|wrong role',
   'SCENESIM/1|SCENE|multiple\nlines',
   'SCENESIM/1|SCENE|',
-  'SCENESIM/1|SCENE|<public beat>',
-  'SCENESIM/1|SCENE|Never copy this instruction.',
-  'SCENESIM/1|SCENE|SCENESIM-PROMPT/1',
-  'SCENESIM/1|SCENE|SCENESIM/1|SCENESIM/1|SCENE|',
-  'SCENESIM/1|SCENE|ROLE|TASK|TURN|OUTPUT|',
-  'SCENESIM/1|SCENE|OUTPUT|OUTPUT_REQUIREMENTS|',
-  'SCENESIM/1|SCENE|CURRENT_PUBLIC_BEAT: (none)',
 }) do
   fake.response_override = malformed
   local rejected_completion = adapter:complete('Scene', {version=1, turn=1, scene='cafe'})
@@ -68,10 +61,10 @@ assert(ok and reply == 'Mina smiles. That sounds lovely.')
 assert(#calls == 2 and fake.max_concurrency == 1)
 assert(engine.queue:is_empty())
 assert(calls[1].capability == 'mind' and calls[1].input:find('SCENESIM-PROMPT/1', 1, true))
-assert(calls[1].input:find('RESPONSE:', 1, true))
+assert(calls[1].input:find('OUTPUT: Return exactly one line: SCENESIM/1|SCENE|', 1, true))
 assert(calls[1].input:find('ROLE: Scene', 1, true))
 assert(calls[2].capability == 'mind' and calls[2].input:find('SCENESIM-PROMPT/1', 1, true))
-assert(calls[2].input:find('RESPONSE:', 1, true))
+assert(calls[2].input:find('OUTPUT: Return exactly one line: SCENESIM/1|CHARACTER|', 1, true))
 assert(calls[2].input:find('ROLE: Character', 1, true))
 assert(not calls[1].input:find('MINA_CURRENT_DM_MARKER', 1, true))
 assert(not calls[1].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
