@@ -1,5 +1,6 @@
-local Codec = require(assert(os.getenv('SCENESIM_SEM32_CODEC_MODULE'), 'set SCENESIM_SEM32_CODEC_MODULE to an approved codec module'))
-local Profile = require(assert(os.getenv('SCENESIM_SEM32_PROFILE_MODULE'), 'set SCENESIM_SEM32_PROFILE_MODULE to an approved profile module'))
+package.path='vendor/dcbm/?.lua;vendor/dcbm/?/init.lua;'..package.path
+local Codec = require(os.getenv('SCENESIM_SEM32_CODEC_MODULE') or 'Merchant.lua.semantic.SemanticEngine')
+local Profile = require(os.getenv('SCENESIM_SEM32_PROFILE_MODULE') or 'Merchant.lua.semantic.SEM32.Profile')
 local Bridge = require('typed.sem32_beat').new(Codec,Profile.draftV0())
 local Engine = require('typed.engine')
 local Store = require('typed.store')
@@ -53,3 +54,5 @@ local check=Engine.new(Store.open(path),rejected,adapter)
 local _,fallback=check:generate('mina',2,'Fixture input')
 assert(fallback.text=='Fallback response' and roundtrips==1)
 print('verified one real SEM32 Scene-to-Character turn and durable duplicate suppression')
+-- Remove only the new disposable DB this invocation required to not pre-exist.
+os.remove(path); os.remove(path..'-wal'); os.remove(path..'-shm')
