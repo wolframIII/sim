@@ -2,6 +2,8 @@
 
 A local character-chat prototype with two adults, Mina and Ren, in a café. The Scene role sets the initial public beat; ordinary private turns reuse it while the addressed Character replies. This fixture uses deterministic responses by default, not a live model.
 
+Persona names, adult ages, voice styles, and initial moods are authored in `config/personas.yaml`. Run `python3 scripts/generate_persona_data.py` after edits to validate the exact two-persona schema and refresh `typed/persona_data.lua`; the Lua runtime uses this small generated module and needs no YAML parser. CI checks the generated file is current. Validate it with `python3 tests/verify_persona_config.py`.
+
 From the project directory, with Lua 5.4 and Python 3:
 
 ```sh

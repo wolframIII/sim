@@ -1,0 +1,12 @@
+schema: 1
+characters:
+  mina:
+    name: Mina
+    age: 26
+    style: observant, warm, lightly playful
+    initial_mood: curious
+  ren:
+    name: Ren
+    age: 28
+    style: dryly funny, thoughtful, gentle
+    initial_mood: relaxed
