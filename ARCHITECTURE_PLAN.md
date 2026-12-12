@@ -62,7 +62,7 @@ The DCBM source inventory is a planning snapshot, not a guarantee of current ups
 
 ## FX infrastructure assessment
 
-This is a sanitized, read-only preflight on 2026-12-12 compared with the committed CC deployment workflow. `/dev/kvm` and `virt-install` are present, and host-wide memory and image-filesystem snapshots show apparent headroom; these are not reserved resources and do not prove libvirt pool capacity. The user-session libvirt query returned an empty inventory; a bounded system-libvirt inventory request timed out. The QEMU system daemon/socket reported active, but no domain, storage-pool or virtual-network inventory was obtained. Do not infer that the host has no guests or free capacity: guest occupancy, pool policy and workload headroom remain unverified for provisioning. The current tool environment cannot perform privileged troubleshooting.
+This is a sanitized, read-only preflight on 2026-12-13 compared with the committed CC deployment workflow. An authorized host context returned the system-libvirt guest, storage-pool and virtual-network inventory. `/dev/kvm` is readable; aggregate host-memory and storage snapshots appear to accommodate the proposed guest, but those resources are not reserved and do not settle workload or storage-policy questions. A deeper domain-capability query is unavailable over the read-only connection. Existing guest occupancy and pool capacity can now be reviewed, while target workload reserve and storage policy still need operator confirmation before provisioning.
 
 The current host link inventory shows the candidate private attachment again, but an interface's presence does not prove a guest NIC, client route or management path. No DNS/DHCP query, address allocation, packet probe, guest connection or client test was made. Thus the exact private network path, guest address/name, routing, firewall policy, client reachability and host-to-guest administration path remain unverified.
 
@@ -84,14 +84,14 @@ The requested deployment destination is a dedicated VM for `sim.prd.inet` on the
 
 | Work package | Concrete tasks | Acceptance evidence / dependency |
 |---|---|---|
-| FX host readiness | Resolve the system-libvirt inventory timeout; inspect active guests, storage pools, host capacity, image path and access controls with read-only commands; confirm the target sizing | Timestamped inventory and capacity record. No guest creation while occupancy/capacity is unknown. |
+| FX host readiness | Inventory is available through the authorized read-only system-libvirt context; reconcile active guests, storage pools, host capacity, image path and access controls; confirm the target sizing and reserve | Operator-reviewed capacity record. Do not create a guest until workload reserve and storage policy are accepted. |
 | Private-segment path | Validate the requested `sim.prd.inet` identity and direct guest attachment as the leading option; confirm the Gajim client route, address/name/TLS plan and required firewall policy; choose a separate host-management path for macvtap | Private reviewed change record plus a disposable guest test proving client reachability and host management. Do not infer guest/client reachability from a host-side neighbor. |
 | VM desired state | Add a SceneSim-owned VM definition/template and idempotent create/destroy/inspect commands; pin guest image by digest; allocate 4 vCPU, 8 GiB and 40 GiB thin; set least-privilege operator account | Offline render/lint plus isolated disposable-VM test; inspect guest identity, disk allocation, boot, reboot and rollback before connecting services. |
 | Independent messaging | Install/configure a dedicated non-federated Prosody inside the guest, distinct persona JIDs and room, TLS and private secrets; no shared DCBM/FX service state | Gajim DM to each persona, room round-trip, federation disabled, no access to DCBM/existing XMPP, restart and backup/restore evidence. |
 | Local provider | Reuse DCBM's bounded provider contract and serving profile through SceneSim's loopback adapter; keep strict Lua proposal validation | The Qwen3.5 base candidate emitted prompt echoes and was rejected. Qwen2.5 Instruct passed through the real Lua and loopback adapter with plain one-line content but produced unsuitable character and scene prose. Synthetic provider fixtures cover strict role/version wrapping, privacy, serial order, failure fallback and replay. Next improve persona/content quality or test another pinned CPU candidate; confirm fit in the 8-GiB guest before accepting a model. |
 | Release and recovery | Apply the reviewed private infrastructure change, verify firewall/DNS/TLS/client path, logging/retention, backup, restore, upgrades and rollback | Private operator evidence and successful Gajim acceptance. Public docs report only status and sanitized outcome. |
 
-This work breakdown describes the destination and delivery sequence; it is not evidence that the VM, private-segment path, Prosody service or model is deployed. System-libvirt inventory is a prerequisite to safe provisioning. An authorized FX operator must diagnose the system-endpoint EOF/timeout and collect domain, pool, network and capacity inventory before any guest creation; no service restart or reconfiguration is part of this plan step. Continue with local adapter and guest-definition preparation in parallel.
+This work breakdown describes the destination and delivery sequence; it is not evidence that the VM, private-segment path, Prosody service or model is deployed. System-libvirt inventory is now available, but an authorized FX operator still needs to accept the resource reserve and storage policy before guest creation. No service restart or reconfiguration is part of this plan step. Continue with local adapter and guest-definition preparation in parallel.
 
 ## Sequenced implementation and deployment tasks
 
@@ -165,7 +165,7 @@ This work breakdown describes the destination and delivery sequence; it is not e
 | 6 | Prepare an isolated SceneSim guest — runtime and FX operators | Tasks 1–5 pass; guest OS and service boundary are reviewed | Pin a guest image; author SceneSim-only declarative domain/network/cloud-init configuration, least-privilege access, private secrets, service units, logs, backup and restore steps. Reuse CC's lifecycle process, never its settings, identities or network XML. | Not started; no VM or persistent service exists. |
 | 7 | Deploy and accept privately — SceneSim and FX operators | Guest, network, model and transport gates pass | Provision the dedicated guest for `sim.prd.inet`, deploy independent non-federated Prosody plus the Lua runtime, then verify Gajim, DM/room privacy, restart, backup/restore and no federation. Keep live evidence and operator values private; report deployment only after verification. | Not started. |
 
-The provider-quality task can proceed independently while the FX system-libvirt gate is unresolved. The deployment tasks remain sequenced behind explicit host and network evidence; this infrastructure gate does not stop local offline development.
+Provider quality and local offline work can proceed in parallel with the remaining FX operator and network-owner reviews. Deployment remains sequenced behind accepted host capacity, guest/client reachability and service-isolation evidence.
 
 ## Open decisions and owners
 
@@ -173,11 +173,12 @@ The provider-quality task can proceed independently while the FX system-libvirt 
 |---|---|---|
 | Refresh cadence and maintainer for the pinned DCBM semantic source snapshot and selected provider closure | SceneSim maintainer | Any vendor update |
 | Final SEM32 profile status and event mapping for invitations/consent/actions | SceneSim architecture owner | Any additional packed event kinds |
+| Relationship direction and scale (player-to-persona versus persona-to-persona; proposed trust/affection measures and range) | SceneSim architecture owner | Persisting, updating or evaluating relationship scores |
 | Lua SQLite binding and migration/rollback selection | SceneSim storage owner | Replacing the bridge |
 | A model/prompt contract that produces valid SceneSim proposals with acceptable latency | SceneSim runtime owner | Accepting any model for gameplay or VM integration |
 | Exact GGUF artifact license/provenance and model-image approval | SceneSim runtime owner | Selecting or deploying inference |
 | Fit of the DCBM 6-GiB/3-CPU model profile inside the 8-GiB/4-vCPU guest | SceneSim runtime and infrastructure owners | Selecting the guest/model configuration |
-| System libvirt inventory and fresh resource preflight; resolve CLI timeout | Authorized FX operator | Gate 5 guest creation |
+| Accept workload reserve and storage policy against the available system-libvirt and capacity evidence | Authorized FX operator | Gate 5 guest creation |
 | Private network attachment, client address/name path and host-to-guest management route | FX/network owner | Gate 5 network configuration |
 | Prosody host names, TLS, identities, private backup and retention | SceneSim operator | Gate 4/5 service configuration |
 
