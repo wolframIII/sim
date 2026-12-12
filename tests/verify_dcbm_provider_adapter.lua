@@ -113,6 +113,17 @@ assert(ok and reply == 'I would like to hear more about that.')
 assert(engine.queue:is_empty(), 'thrown provider error must release the serial slot')
 engine.provider.complete = adapter_complete
 
+local recovery_call_count = #calls
+ok, reply = engine:ingress({id='post-throw-dm', channel='dm', sender='player',
+  character='ren', text='A follow-up after the provider crash'})
+assert(ok and reply == 'Ren nods. Tell me more.')
+assert(#calls == recovery_call_count + 2,
+  'provider did not resume Scene then Character calls after the thrown error')
+assert(calls[recovery_call_count + 1].input:find('Write the next public café beat', 1, true))
+assert(calls[recovery_call_count + 2].input:find('You are Ren (', 1, true))
+assert(engine.state.turn == turn_before + 3)
+assert(engine.queue:is_empty(), 'recovered provider turn must release the serial slot')
+
 local room_calls = #calls
 ok, reply = engine:ingress({id='room-input', channel='room', sender='player',
   character='mina', text='A public café question'})
@@ -138,5 +149,5 @@ for _, item in ipairs(engine.store:outbox()) do
   assert(not item.text:find(diagnostic, 1, true))
   assert(not item.text:find('SYNTHETIC_THROWN_PROVIDER_DIAGNOSTIC', 1, true))
 end
-print('verified DCBM provider contract, serial roles, recipient projection and diagnostic containment')
+print('verified DCBM provider contract, serial exception recovery, privacy and diagnostic containment')
 os.remove(path); os.remove(path .. '-wal'); os.remove(path .. '-shm')
