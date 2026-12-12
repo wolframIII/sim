@@ -47,7 +47,8 @@ end
 local function state_summary()
   print(string.format('Turn %d | café | latest beat: %s',engine.state.turn,engine.state.beat or '(quiet café)'))
 end
-print('SceneSim café fixture — Mina (26) and Ren (28)')
+local mina,ren=personas.get('mina'),personas.get('ren')
+print(string.format('SceneSim café fixture — %s (%d) and %s (%d)',mina.name,mina.age,ren.name,ren.age))
 print('SQLite session: '..path)
 print('Provider: '..provider_label..'. State and private memories stay in this local session DB.')
 state_summary(); help()

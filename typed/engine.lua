@@ -2,7 +2,7 @@ local Engine = {}; Engine.__index = Engine
 local personas = require('typed.personas')
 local InferenceQueue = require('typed.inference_queue')
 local function state()
-  return {turn=0, moods={mina='curious',ren='relaxed'}, relationships={mina={ren={trust=0,affection=0}},ren={mina={trust=0,affection=0}}}, knowledge={mina={},ren={}}, transcript={}}
+  return {turn=0, moods={mina=personas.get('mina').mood,ren=personas.get('ren').mood}, relationships={mina={ren={trust=0,affection=0}},ren={mina={trust=0,affection=0}}}, knowledge={mina={},ren={}}, transcript={}}
 end
 function Engine.new(store, provider, public_beat_codec)
   local self=setmetatable({store=store,public_beat_codec=public_beat_codec,state=state(),
