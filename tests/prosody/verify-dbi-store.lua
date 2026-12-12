@@ -8,6 +8,8 @@ local DBI = require('DBI')
 
 local path = assert(arg[1], 'provide a disposable SQLite path')
 for _, suffix in ipairs({'', '-wal', '-shm'}) do os.remove(path .. suffix) end
+local backup_path = path .. '.backup'
+for _, suffix in ipairs({'', '-wal', '-shm'}) do os.remove(backup_path .. suffix) end
 
 local legacy_path = path .. '.legacy'
 for _, suffix in ipairs({'', '-wal', '-shm'}) do os.remove(legacy_path .. suffix) end
@@ -65,9 +67,28 @@ local before_restart = store:pending()
 assert(#before_restart == 2 and before_restart[1].delivery_id == committed[1].delivery_id)
 store:close()
 
--- Reopening the exact same database represents the transport-process restart
--- after commit and before delivery.
-local resumed_store = Store.open(path)
+-- Take a quiesced SQLite file backup, restore it at a different path, and
+-- prove that pending deliveries and event state survive the copy.
+local checkpoint_db = assert(DBI.Connect('SQLite3', path))
+checkpoint_db:autocommit(true)
+local checkpoint = assert(checkpoint_db:prepare('PRAGMA wal_checkpoint(TRUNCATE)'))
+assert(checkpoint:execute())
+local checkpoint_result = checkpoint:fetch(true)
+assert(checkpoint_result and tonumber(checkpoint_result.busy) == 0,
+  'SQLite backup requires a completed WAL checkpoint')
+checkpoint:close()
+checkpoint_db:close()
+
+local source = assert(io.open(path, 'rb'))
+local bytes = assert(source:read('*a'))
+source:close()
+local backup = assert(io.open(backup_path, 'wb'))
+assert(backup:write(bytes))
+assert(backup:close())
+
+local resumed_store = Store.open(backup_path)
+assert(#resumed_store:load() == 6)
+assert(#resumed_store:pending() == 2)
 local resumed_engine = Engine.new(resumed_store, Provider.new())
 assert(resumed_engine.state.turn == 2)
 assert(resumed_engine.state.knowledge.mina.private_note == 'DBI_MINA_PRIVATE_MARKER')
@@ -83,5 +104,12 @@ local duplicate, reason = resumed_engine:ingress({id='dbi-dm-1',channel='dm',sen
 assert(not duplicate and reason == 'duplicate')
 resumed_store:close()
 
-print('PASS: Lua DBI SQLite schema, rollback, private projection, restart and stable outbox replay')
-for _, suffix in ipairs({'', '-wal', '-shm'}) do os.remove(path .. suffix) end
+-- Restoring and delivering the copy must not mutate the source database.
+local source_store = Store.open(path)
+assert(#source_store:pending() == 2 and #source_store:fake_receipts() == 0)
+source_store:close()
+
+print('PASS: Lua DBI SQLite migration, rollback, privacy, quiesced backup/restore and stable outbox replay')
+for _, candidate in ipairs({path, backup_path}) do
+  for _, suffix in ipairs({'', '-wal', '-shm'}) do os.remove(candidate .. suffix) end
+end
