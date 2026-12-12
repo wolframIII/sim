@@ -1,10 +1,12 @@
 local Engine = {}; Engine.__index = Engine
 local personas = require('typed.personas')
+local InferenceQueue = require('typed.inference_queue')
 local function state()
   return {turn=0, moods={mina='curious',ren='relaxed'}, relationships={mina={ren={trust=0,affection=0}},ren={mina={trust=0,affection=0}}}, knowledge={mina={},ren={}}, transcript={}}
 end
 function Engine.new(store, provider, public_beat_codec)
-  local self=setmetatable({store=store,public_beat_codec=public_beat_codec,state=state(),queue={}},Engine)
+  local self=setmetatable({store=store,public_beat_codec=public_beat_codec,state=state(),
+    queue=InferenceQueue.new()},Engine)
   self.state.seen={}
   self.provider=provider or require('typed.fixture_provider').new()
   self:replay(store:load())
@@ -51,7 +53,16 @@ end
 local fallback_scene='The café is quiet and warm, with rain at the windows.'
 local fallback_lines={mina='I am listening. Tell me a little more.',ren='I would like to hear more about that.'}
 function Engine:provider_proposal(role, request, turn, character)
-  local ok,result=pcall(self.provider.complete,self.provider,role,request)
+  -- The provider is synchronous. Enqueue/take/complete makes the one-active
+  -- boundary explicit and keeps Scene and Character on the same FIFO path.
+  if not self.queue:is_empty() then return nil end
+  local accepted=self.queue:enqueue(role,request)
+  if not accepted then return nil end
+  local task=self.queue:take()
+  if not task then return nil end
+  local ok,result=pcall(self.provider.complete,self.provider,task.role,task.request)
+  local completed=self.queue:complete(task)
+  if not completed then return nil end
   if not ok or type(result)~='table' or result.ok~=true then return nil end
   local valid,proposal=pcall(self.validate_proposal,self,role,result.proposal,turn,character)
   if not valid then return nil end
@@ -83,8 +94,6 @@ function Engine:play(id)
   local scene_proposal,speech=self:generate(id,turn,'cafe')
   local scene={kind='scene_beat',turn=turn,text=scene_proposal.text}
   self.store:append({scene}); self:apply(scene)
-  self.queue[#self.queue+1]={role='Scene',input='cafe'}
-  self.queue[#self.queue+1]={role=id,input=self:prompt(id)}
   local reply=self:propose(id,{kind='speech',text=speech.text})
   self.busy=false
   return scene.text,reply

@@ -49,6 +49,7 @@ local ok, reply = engine:ingress({id='mina-dm', channel='dm', sender='player',
   character='mina', text='MINA_CURRENT_DM_MARKER'})
 assert(ok and reply == 'Mina smiles. That sounds lovely.')
 assert(#calls == 2 and fake.max_concurrency == 1)
+assert(engine.queue:is_empty())
 assert(calls[1].capability == 'mind' and calls[1].input:find('ROLE: Scene', 1, true))
 assert(calls[2].capability == 'mind' and calls[2].input:find('ROLE: Character', 1, true))
 assert(not calls[1].input:find('MINA_CURRENT_DM_MARKER', 1, true))
@@ -62,6 +63,7 @@ ok, reply = engine:ingress({id='ren-dm', channel='dm', sender='player',
   character='ren', text='REN_CURRENT_DM_MARKER'})
 assert(ok and reply == 'Ren nods. Tell me more.')
 assert(#calls == 4 and fake.max_concurrency == 1)
+assert(engine.queue:is_empty())
 assert(calls[3].input:find('ROLE: Scene', 1, true))
 assert(not calls[3].input:find('REN_CURRENT_DM_MARKER', 1, true))
 assert(calls[4].input:find('ROLE: Character', 1, true))
@@ -78,6 +80,15 @@ assert(ok and reply == 'I am listening. Tell me a little more.')
 assert(engine.state.turn == turn_before + 1)
 assert(engine.state.relationships.mina.ren.trust == mina_trust)
 assert(#calls == 6 and calls[6].input:find('ROLE: Character', 1, true))
+assert(engine.queue:is_empty(), 'provider failure must release the serial slot')
+
+local adapter_complete = engine.provider.complete
+engine.provider.complete = function() error('SYNTHETIC_THROWN_PROVIDER_DIAGNOSTIC') end
+ok, reply = engine:ingress({id='throw-dm', channel='dm', sender='player',
+  character='ren', text='A question after a provider crash'})
+assert(ok and reply == 'I would like to hear more about that.')
+assert(engine.queue:is_empty(), 'thrown provider error must release the serial slot')
+engine.provider.complete = adapter_complete
 
 local room_calls = #calls
 ok, reply = engine:ingress({id='room-input', channel='room', sender='player',
@@ -91,13 +102,18 @@ assert(not room:find('REN_CURRENT_DM_MARKER', 1, true))
 
 local diagnostic = 'SYNTHETIC_RAW_PROVIDER_DIAGNOSTIC'
 assert(not reply:find(diagnostic, 1, true))
+assert(not reply:find('SYNTHETIC_THROWN_PROVIDER_DIAGNOSTIC', 1, true))
 for _, event in ipairs(engine.store:load()) do
   for _, value in pairs(event) do
-    if type(value) == 'string' then assert(not value:find(diagnostic, 1, true)) end
+    if type(value) == 'string' then
+      assert(not value:find(diagnostic, 1, true))
+      assert(not value:find('SYNTHETIC_THROWN_PROVIDER_DIAGNOSTIC', 1, true))
+    end
   end
 end
 for _, item in ipairs(engine.store:outbox()) do
   assert(not item.text:find(diagnostic, 1, true))
+  assert(not item.text:find('SYNTHETIC_THROWN_PROVIDER_DIAGNOSTIC', 1, true))
 end
 print('verified DCBM provider contract, serial roles, recipient projection and diagnostic containment')
 os.remove(path); os.remove(path .. '-wal'); os.remove(path .. '-shm')
