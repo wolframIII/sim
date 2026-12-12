@@ -29,4 +29,5 @@ jobs:
           /usr/bin/lua tests/verify_xmpp_ingress.lua work/ci-xmpp-ingress.sqlite3
           python3 tests/verify_playable_cli.py
           python3 tests/verify_provider_deadline.py
+          python3 tests/verify_local_http_provider.py
           python3 tests/verify_xmpp_fixture.py
