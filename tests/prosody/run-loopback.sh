@@ -48,6 +48,7 @@ log = { info = "/dev/stderr", error = "/dev/stderr" }
 prosodyctl_service_warnings = false
 scenesim_db_path = "/var/lib/prosody/scenesim.sqlite3"
 scenesim_test_defer_first_dm = true
+scenesim_test_duplicate_delivery = true
 smacks_max_unacked_stanzas = 0
 VirtualHost "sim.invalid"
   authentication = "internal_hashed"
