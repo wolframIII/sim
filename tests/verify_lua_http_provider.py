@@ -30,10 +30,8 @@ class ModelFixture(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(size))
         assert request == {"prompt": request["prompt"], "stream": False,
                             "temperature": 0, "n_predict": 32,
-                            "grammar": (('root ::= "SCENESIM/1|SCENE|" content\n'
-                                         'content ::= [^<>\\n]+') if "ROLE: Scene" in request["prompt"]
-                                        else ('root ::= "SCENESIM/1|CHARACTER|" content\n'
-                                              'content ::= [^<>\\n]+')),
+                            "stop": [".", "!", "?", "<|im_end|>"],
+                            "grammar": 'root ::= [^<>\\n]+',
                             "cache_prompt": False}
         prompt = request["prompt"]
         with active_lock:
@@ -49,12 +47,12 @@ class ModelFixture(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(b"SYNTHETIC_RAW_HTTP_DIAGNOSTIC_DO_NOT_PERSIST")
                 return
-            if "ROLE: Scene" in prompt:
-                content = "SCENESIM/1|SCENE|Rain taps against the café windows."
-            elif "RECIPIENT: mina" in prompt:
-                content = "SCENESIM/1|CHARACTER|Mina: The rain makes this café feel cozy."
-            elif "RECIPIENT: ren" in prompt:
-                content = "SCENESIM/1|CHARACTER|Ren: At least the espresso is still trying."
+            if "Write the next public café beat" in prompt:
+                content = "Rain taps against the café windows."
+            elif "You are Mina (" in prompt:
+                content = "Mina: The rain makes this café feel cozy."
+            elif "You are Ren (" in prompt:
+                content = "Ren: At least the espresso is still trying."
             else:
                 self.send_error(400)
                 return
@@ -108,8 +106,8 @@ try:
         assert match, run.stdout
         db_path = Path(match.group(1))
 
-    roles = ["Scene" if "ROLE: Scene" in prompt else
-             "Character:" + re.search(r"RECIPIENT: (mina|ren)", prompt).group(1)
+    roles = ["Scene" if "Write the next public café beat" in prompt else
+             ("Character:mina" if "You are Mina (" in prompt else "Character:ren")
              for prompt in prompts]
     assert roles == ["Scene", "Character:mina", "Scene", "Character:ren",
                      "Scene", "Character:mina", "Scene", "Character:ren"], roles
