@@ -28,8 +28,10 @@ local function scene_prompt(request)
     return nil
   end
   return table.concat({
+    'SCENESIM-PROMPT/1',
     'ROLE: Scene',
     'TASK: Propose one brief public café beat. Do not speak for a character or reveal private thoughts.',
+    'OUTPUT: Return exactly one line: SCENESIM/1|SCENE|<public beat>. No markdown or extra fields.',
     'TURN: ' .. tostring(request.turn),
     'SCENE: cafe',
     'CURRENT_PUBLIC_BEAT: ' .. (request.public_beat or '(none)')
@@ -68,8 +70,10 @@ local function character_prompt(request)
   if #facts == 0 then facts[1] = 'AUTHORIZED_MEMORY: (none)' end
 
   local lines = {
+    'SCENESIM-PROMPT/1',
     'ROLE: Character',
     'TASK: Reply in one line as this persona. Do not make commitments or change game state.',
+    'OUTPUT: Return exactly one line: SCENESIM/1|CHARACTER|<dialogue>. No markdown or extra fields.',
     'TURN: ' .. tostring(request.turn),
     'RECIPIENT: ' .. request.recipient,
     'PERSONA: ' .. request.persona.name .. ', age ' .. tostring(request.persona.age),
@@ -112,9 +116,13 @@ function Adapter:complete(role, request)
     -- Never return the provider's raw error/diagnostic to the engine or outbox.
     return {ok=false, code='provider_error'}
   end
-  local text = response:match('^%s*(.-)%s*$')
+  local prefix = role == 'Scene' and 'SCENESIM/1|SCENE|' or 'SCENESIM/1|CHARACTER|'
+  if response:sub(1, #prefix) ~= prefix then
+    return {ok=false, code='invalid_response'}
+  end
+  local text = response:sub(#prefix + 1)
   local maximum = role == 'Scene' and 300 or 500
-  if not text or #text == 0 or #text > maximum or text:find('[\r\n\t%z]') then
+  if #text == 0 or #text > maximum or text:find('[\r\n\t%z]') then
     return {ok=false, code='invalid_response'}
   end
 

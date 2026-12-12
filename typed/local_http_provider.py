@@ -41,7 +41,9 @@ class LocalHTTPProvider:
                 or request["capability"] != "mind" or not isinstance(request["input"], str)
                 or not request["input"] or len(request["input"]) > 4096):
             return ProviderResult("error", failure_code="invalid_request")
-        payload = json.dumps({"prompt": request["input"], "n_predict": 128},
+        payload = json.dumps({"prompt": request["input"], "stream": False,
+                              "temperature": 0, "n_predict": 32,
+                              "stop": ["\n"], "cache_prompt": False},
                              separators=(",", ":")).encode("utf-8")
         http_request = urllib.request.Request(
             self.url, data=payload, method="POST",

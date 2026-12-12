@@ -28,7 +28,9 @@ class ModelFixture(BaseHTTPRequestHandler):
         assert self.headers.get("Content-Type") == "application/json"
         size = int(self.headers["Content-Length"])
         request = json.loads(self.rfile.read(size))
-        assert request["n_predict"] == 128
+        assert request == {"prompt": request["prompt"], "stream": False,
+                            "temperature": 0, "n_predict": 32, "stop": ["\n"],
+                            "cache_prompt": False}
         prompt = request["prompt"]
         with active_lock:
             active += 1
@@ -44,11 +46,11 @@ class ModelFixture(BaseHTTPRequestHandler):
                 self.wfile.write(b"SYNTHETIC_RAW_HTTP_DIAGNOSTIC_DO_NOT_PERSIST")
                 return
             if "ROLE: Scene" in prompt:
-                content = "Rain taps against the café windows."
+                content = "SCENESIM/1|SCENE|Rain taps against the café windows."
             elif "RECIPIENT: mina" in prompt:
-                content = "Mina: The rain makes this café feel cozy."
+                content = "SCENESIM/1|CHARACTER|Mina: The rain makes this café feel cozy."
             elif "RECIPIENT: ren" in prompt:
-                content = "Ren: At least the espresso is still trying."
+                content = "SCENESIM/1|CHARACTER|Ren: At least the espresso is still trying."
             else:
                 self.send_error(400)
                 return
