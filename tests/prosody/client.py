@@ -25,6 +25,7 @@ failure = []
 finished = False
 sm_ack_h_values = []
 sm_ack_progress = {"baseline": None, "wait_scheduled": False, "attempts": 0}
+resume_state = {"expected": False, "reconnecting": False, "succeeded": False}
 delivered_ids = set()
 duplicate_deliveries = 0
 reply_bodies = {
@@ -90,7 +91,6 @@ def on_failure(_client, _signal, *args):
 
 
 def finish_recovery_after_ack():
-    global duplicate_deliveries
     sm_ack_progress["attempts"] += 1
     baseline = sm_ack_progress["baseline"]
     if baseline is not None and len(sm_ack_h_values) > baseline:
@@ -100,13 +100,57 @@ def finish_recovery_after_ack():
             )
             finish(False, "FAIL: recipient stable-ID duplicate check did not match")
             return False
-        finish(True, "PASS: SQLite outbox recovery, stable-ID recipient dedupe, two DMs, room, and XMPP SM acknowledgment after restart")
+        if not client.resumeable:
+            failure.append("nbxmpp did not receive a resumable stream session")
+            finish(False, "FAIL: XMPP stream resumption was not offered")
+            return False
+        resume_state["expected"] = True
+        client.disconnect(immediate=True)
         return False
     if sm_ack_progress["attempts"] >= 20:
         failure.append("nbxmpp did not acknowledge a server stanza after the first recovered DM")
         finish(False, "FAIL: no post-DM XMPP stream-management acknowledgment observed")
         return False
     return True
+
+
+def reconnect_after_drop():
+    if finished or not resume_state["expected"] or resume_state["reconnecting"]:
+        return False
+    resume_state["reconnecting"] = True
+    client.connect()
+    return False
+
+
+def on_disconnected(_client, _signal):
+    if resume_state["expected"] and not resume_state["reconnecting"]:
+        GLib.timeout_add(100, reconnect_after_drop)
+
+
+def finish_after_resume():
+    if len(delivered_ids) != 3 or duplicate_deliveries < 3:
+        failure.append(
+            f"resume changed unique replies or skipped duplicate copies: {len(delivered_ids)} and {duplicate_deliveries}"
+        )
+        finish(False, "FAIL: stable-ID duplicate handling changed across stream resumption")
+        return False
+    resume_state["expected"] = False
+    finish(True, "PASS: SQLite recovery, stable-ID dedupe, XEP-0198 acknowledgment and stream resumption")
+    return False
+
+
+def on_resume_successful(_client, _signal):
+    if not resume_state["expected"]:
+        failure.append("unexpected XMPP stream resumption")
+        finish(False, "FAIL: unexpected XMPP stream resumption")
+        return
+    resume_state["succeeded"] = True
+    GLib.timeout_add(250, finish_after_resume)
+
+
+def on_resume_failed(_client, _signal):
+    failure.append("XMPP stream resumption failed")
+    finish(False, "FAIL: XMPP stream resumption failed")
 
 
 def on_stanza(_client, _signal, stanza):
@@ -171,11 +215,15 @@ def on_stanza(_client, _signal, stanza):
 
 client.subscribe("connected", on_connected)
 client.subscribe("connection-failed", on_failure)
+client.subscribe("disconnected", on_disconnected)
+client.subscribe("resume-successful", on_resume_successful)
+client.subscribe("resume-failed", on_resume_failed)
 client.subscribe("stanza-received", on_stanza)
 GLib.timeout_add_seconds(
     12, lambda: finish(False, f"FAIL: timed out waiting for fixture replies; observed={seen}")
 )
 client.connect()
 loop.run()
-successful = (not seen["dm"]) if mode == "seed" else seen["dm"] and seen["trigger"] and seen["room"]
+successful = ((not seen["dm"]) if mode == "seed" else
+              seen["dm"] and seen["trigger"] and seen["room"] and resume_state["succeeded"])
 sys.exit(0 if successful and not failure else 1)
