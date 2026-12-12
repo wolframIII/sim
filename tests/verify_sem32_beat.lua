@@ -1,6 +1,7 @@
 -- The codec and profile module names are supplied by the local test environment.
-local engine=require(assert(os.getenv('SCENESIM_SEM32_CODEC_MODULE'), 'set SCENESIM_SEM32_CODEC_MODULE to an approved codec module'))
-local profiles=require(assert(os.getenv('SCENESIM_SEM32_PROFILE_MODULE'), 'set SCENESIM_SEM32_PROFILE_MODULE to an approved profile module'))
+package.path='vendor/dcbm/?.lua;vendor/dcbm/?/init.lua;'..package.path
+local engine=require(os.getenv('SCENESIM_SEM32_CODEC_MODULE') or 'Merchant.lua.semantic.SemanticEngine')
+local profiles=require(os.getenv('SCENESIM_SEM32_PROFILE_MODULE') or 'Merchant.lua.semantic.SEM32.Profile')
 local bridge=require('typed.sem32_beat').new(engine,profiles.draftV0())
 local header={version=1,kind='scene_beat',visibility='public',event_id='sim-test-1',revision=9}
 local enc=assert(bridge.seal(header,'concept-quiet-tone'))
