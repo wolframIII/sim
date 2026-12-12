@@ -46,6 +46,30 @@ A compatible upstream codec was reviewed at a pinned revision for local integrat
 
 Before importing upstream source into this repository, verify dependency and license scope and agree on an approved code-sharing method. Reuse concepts, test shapes and public interfaces first. No upstream source is vendored here.
 
+## DCBM reuse strategy
+
+DCBM is the reference implementation for accelerating SceneSim. Before implementing a subsystem from scratch, inspect its corresponding Lua modules, provider interfaces, SEM32 codec/profile, and XMPP boundary. Record the reviewed DCBM revision and the exact source interfaces in a private engineering checkpoint; the public repository records only the reusable contract and compatibility result. Treat this as a deliberate source-review and adaptation workflow, not a blanket claim of compatibility.
+
+For each candidate building block:
+
+1. Compare its public interface and behavior against the SceneSim contract in the table above.
+2. Reuse an existing implementation when licensing/sharing approval and the interface fit allow it; otherwise write a thin adapter around the compatible interface or keep a separately tested SceneSim implementation.
+3. Keep trusted Lua state transitions, character privacy projections, and SceneSim-specific events in SceneSim. Do not copy DCBM domain rules or import its live settings, accounts, credentials, transcripts or infrastructure.
+4. Add a compatibility test using synthetic fixtures. For SEM32, use the same validated profile and code tables, round-trip mapped public events, reject unknown or stale data, and fail closed for unmapped simulation-specific event types. Do not describe a new event as DCBM-compatible until that test passes.
+5. Pin the reviewed upstream revision in private operator/development notes. Do not expose private paths, host information or source locations in this public repository.
+
+The first reuse targets are SEM32 tables/codec and validation, provider result/fallback boundaries, recipient-specific prompt projections, and XMPP ingress/outbox routing. Reuse must save work while preserving the explicit two-role design, one serial inference queue, and Lua ownership of trusted state.
+
+## FX VM and private deployment target
+
+The target runtime is a dedicated FX QEMU/KVM virtual machine for SceneSim, modeled on the isolation used by the CC project. It is a later deployment target, not part of this offline fixture. The intended guest sizing is 4 vCPU, 8 GiB RAM and a 40 GiB thin-provisioned disk, subject to a host-capacity check before creation. Keep it separate from existing FX services and from DCBM.
+
+The guest will run its own independent, non-federated Prosody service, its own persona JIDs and the local SceneSim runtime/provider. Gajim is the first planned client. No DCBM Dev chat or existing XMPP environment is a test target. Do not share accounts, credentials, rooms, databases or service state across projects.
+
+The intended network placement is the private `prd.inet` environment. A candidate libvirt macvtap attachment to FX `enp5s0.20` was identified for `sim.prd.inet`, with an existing VLAN 20 neighbor as a possible reachability check. This is only a candidate: guest and client reachability have not been established. Validate the approved address, routing, DNS, firewall policy, and client path with the normal private change process before relying on them. Keep concrete addresses, internal hostnames, firewall rules and operator steps in private infrastructure documentation, never this public repository.
+
+Deployment gate: first pass offline fixtures and local model/provider evaluation; then validate the guest network and private naming plan; create the isolated VM and independent Prosody only after capacity and change review; finally verify Gajim login, private DM/room routing, restart and backup/restore. This repository does not provision the VM or change FX networking, DNS, DHCP, firewall, accounts, certificates or existing services. No VM or `prd.inet` deployment is claimed until these checks are completed and recorded by the operator.
+
 ## Verified offline baseline
 
 - Run the café demo from the repository with Lua 5.4 and Python 3. It uses deterministic Scene and Character providers, not a local model. New SQLite sessions are owner-only; older files were not migrated. The Lua demo can reopen a session without losing state.
@@ -56,4 +80,4 @@ Before importing upstream source into this repository, verify dependency and lic
 
 1. **Inference:** Select one exact, compatible CPU model and inference build as a separate task. Keep Scene and Character as two logical roles, initially sharing one serial inference process. Run synthetic scenarios only, measure cold start and both roles' turn latency, check malformed/late results fall back cleanly, and verify only approved fields reach the provider. Keep canonical state outside the model. The current fake child timeout is not a real-model latency result.
 2. **Private transport:** Define one trusted local ingress sender and one reserved test room before introducing a client. Match DMs and room messages to separate allowlists, reject closed or unowned routes, preserve typed IDs and distinguish local queueing, socket transmission and observed delivery. A replay test may prove deduplication under controlled conditions; it cannot promise exactly-once real delivery.
-3. **Deployment:** After isolated testing, plan a dedicated private VM, separate Prosody and storage, and explicit private DNS/network changes. Select deployment settings only after measuring the target host headroom. No VM, DNS, HTTP, live XMPP, or model is deployed for SceneSim. Keep unrelated production systems outside this service's runtime dependency chain.
+3. **FX VM and prd.inet deployment:** After offline, provider and private transport gates, capacity-check and create the dedicated 4-vCPU/8-GiB/40-GiB thin FX QEMU/KVM guest. Validate the candidate private `prd.inet` attachment and client reachability through approved change review. Deploy a separate non-federated Prosody and SceneSim runtime; test first with Gajim and synthetic accounts. Keep the environment configuration in private operator documentation. No VM, DNS, HTTP, live XMPP, or model is deployed for SceneSim by this repository change.
