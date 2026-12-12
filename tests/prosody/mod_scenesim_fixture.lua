@@ -23,12 +23,23 @@ local function character_jid(character)
   return nil
 end
 
+local origin_id_namespace = 'urn:xmpp:sid:0'
+local duplicate_delivery = module:get_option_boolean('scenesim_test_duplicate_delivery', false)
+
+local function outgoing_message(kind, to, from, id, text)
+  return stanza.message({type=kind, to=to, from=from, id=id}):body(text)
+    :tag('origin-id', {xmlns=origin_id_namespace, id=id}):up()
+end
+
 local function send_dm_row(row, full_jid)
   local from = character_jid(row.character)
   if row.channel ~= 'dm' or row.recipient ~= 'player' or not from then return false end
-  local ok = pcall(module.send, module, stanza.message({type='chat', to=full_jid,
-    from=from, id=row.delivery_id}):body(row.text))
-  if not ok then return false end
+  local function send_once()
+    return pcall(module.send, module,
+      outgoing_message('chat', full_jid, from, row.delivery_id, row.text))
+  end
+  if not send_once() then return false end
+  if duplicate_delivery and not send_once() then return false end
   -- This acknowledges handoff to Prosody's router, not XMPP stream or human receipt.
   store:acknowledge(row.delivery_id)
   return true
@@ -78,8 +89,12 @@ local function handle_room(event)
   local expected = 'xmpp-room-mina-' .. attrs.id
   for _, row in ipairs(store:pending()) do
     if row.channel == 'room' and row.input_id == expected and row.recipient == 'room' then
-      event.room:broadcast_message(stanza.message({type='groupchat',
-        id=row.delivery_id}):body(row.text))
+      event.room:broadcast_message(outgoing_message('groupchat', nil, nil,
+        row.delivery_id, row.text))
+      if duplicate_delivery then
+        event.room:broadcast_message(outgoing_message('groupchat', nil, nil,
+          row.delivery_id, row.text))
+      end
       store:acknowledge(row.delivery_id)
       break
     end

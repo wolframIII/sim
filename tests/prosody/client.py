@@ -25,6 +25,13 @@ failure = []
 finished = False
 sm_ack_h_values = []
 sm_ack_progress = {"baseline": None, "wait_scheduled": False, "attempts": 0}
+delivered_ids = set()
+duplicate_deliveries = 0
+reply_bodies = {
+    "I like how you notice the little things. What are you drawing?",
+    "I'd enjoy that. Shall we pick a day together when we both know our schedules?",
+    "mina is listening in the café.",
+}
 
 send_nonza = client.send_nonza
 
@@ -83,10 +90,17 @@ def on_failure(_client, _signal, *args):
 
 
 def finish_recovery_after_ack():
+    global duplicate_deliveries
     sm_ack_progress["attempts"] += 1
     baseline = sm_ack_progress["baseline"]
     if baseline is not None and len(sm_ack_h_values) > baseline:
-        finish(True, "PASS: SQLite outbox recovery, two DMs, room, and XMPP SM acknowledgment exchange after Prosody restart")
+        if len(delivered_ids) != 3 or duplicate_deliveries != 3:
+            failure.append(
+                f"expected three unique replies and three duplicate deliveries; got {len(delivered_ids)} and {duplicate_deliveries}"
+            )
+            finish(False, "FAIL: recipient stable-ID duplicate check did not match")
+            return False
+        finish(True, "PASS: SQLite outbox recovery, stable-ID recipient dedupe, two DMs, room, and XMPP SM acknowledgment after restart")
         return False
     if sm_ack_progress["attempts"] >= 20:
         failure.append("nbxmpp did not acknowledge a server stanza after the first recovered DM")
@@ -96,6 +110,7 @@ def finish_recovery_after_ack():
 
 
 def on_stanza(_client, _signal, stanza):
+    global duplicate_deliveries
     joined_presence = (
         stanza.getName() == "presence"
         and stanza.getAttr("from") == "cafe@rooms.sim.invalid/player"
@@ -109,6 +124,18 @@ def on_stanza(_client, _signal, stanza):
         return
     body = stanza.getTagData("body") or ""
     kind = stanza.getAttr("type")
+    if mode == "recover" and body in reply_bodies:
+        origin_id = stanza.getTag("origin-id", namespace="urn:xmpp:sid:0")
+        stable_id = origin_id.getAttr("id") if origin_id is not None else None
+        if not stable_id or stable_id != stanza.getAttr("id"):
+            failure.append("reply did not preserve its stable origin-id")
+            finish(False, "FAIL: stable origin-id missing or changed")
+            return
+        delivery_key = (stanza.getAttr("from"), stable_id)
+        if delivery_key in delivered_ids:
+            duplicate_deliveries += 1
+            return
+        delivered_ids.add(delivery_key)
     if mode == "seed" and kind == "chat" and body == "I like how you notice the little things. What are you drawing?":
         seen["dm"] = True
         return
