@@ -10,6 +10,7 @@ Status: planning baseline, 2026-12-12. This document turns the existing playable
 - Keep typed Lua event tables and SQLite as the durable event/replay store. The existing Python SQLite bridge is a prototype adapter; a Lua SQLite binding is a later migration only after store-contract parity and rollback/reopen evidence.
 - Treat SEM32 as a versioned Scene-to-Character interchange boundary, not the in-memory state model or prompt text. The reviewed codec/profile is draft/versioned. Reuse only mapped semantics and fail closed for unmapped simulation-specific events.
 - Target a dedicated FX QEMU/KVM guest (4 vCPU, 8 GiB RAM, 40 GiB thin disk) in private `prd.inet`, with its own non-federated Prosody service, separate persona JIDs and Gajim as the first client. This is a target, not a deployed system.
+- Benchmark DCBM's current small CPU llama.cpp baseline as the first model candidate; it is not selected for deployment until exact artifact, license, runtime and SceneSim latency/resource checks pass.
 - Use DCBM to accelerate implementation through selective interface/code reuse. Preserve strict project boundaries: no DCBM business rules, live accounts, chats, credentials, or infrastructure settings in SceneSim.
 
 ```mermaid
@@ -33,8 +34,8 @@ flowchart LR
 |---|---|---|---|
 | SceneSim fixture | Typed Lua engine, deterministic Scene/Character fixtures, SQLite event/outbox bridge, restart/replay, privacy projections, fixed subprocess deadline | Keep as the baseline and replace each fixture seam behind its current contract | Six local test entry points passed before this planning pass. No production model or live transport is integrated. |
 | DCBM semantic layer | Canonical structured semantic AST, validators, semantic projection and model-safe field limits | Adapt the structural validation and allowlist patterns. Keep SceneSim state and simulation-specific event types in SceneSim. | DCBM's own architecture separates in-process tables from packed interchange and distinguishes authoritative, derived and optional values. No complete SceneSim schema mapping is established. |
-| DCBM SEM32 layer | Versioned profile, codecs, logical packet layer and golden round-trip tests | Reuse the validated implementation/profile through a narrow adapter if the dependency/sharing review allows it. Map only verified public scene cues; reject unknown codes/profile mismatch. | Current SceneSim opt-in fixture round-trips a narrow public beat through an externally supplied codec and tests recipient/private-field filtering. This does not establish compatibility for invitations, actions, relationship changes or all SceneSim events. The profile remains draft/versioned, not a frozen standard. |
-| DCBM model boundary | Bounded provider request/result, transport-neutral invocation, response validation, deterministic fallback | Reuse the typed contract and error/fallback shape; adapt it to Scene and Character. Keep provider execution out of Lua state authority. | SceneSim has fixture success/error/timeout behavior and a fake wall-clock subprocess deadline. It has not integrated a real provider or proved local model latency. |
+| DCBM SEM32 layer | Versioned profile, codecs, logical packet layer and golden round-trip tests | Reuse the validated implementation/profile through a narrow adapter if the dependency/sharing review allows it. Map only verified public scene cues; reject unknown codes/profile mismatch. | On 2026-12-12, the SceneSim beat and full-turn fixtures passed against the refreshed DCBM default-branch codec/profile. This verifies one `concept-quiet-tone` public cue only; invitations, actions, relationship changes and other event types remain unmapped. The profile remains draft/versioned, not a frozen standard. |
+| DCBM model boundary | Bounded provider request/result, transport-neutral invocation, response validation, deterministic fallback; small CPU llama.cpp model candidate | Reuse the typed contract and error/fallback shape; adapt it to Scene and Character. Benchmark DCBM's nominated small CPU model candidate, but select an artifact/build only after SceneSim license, latency and resource checks. Keep provider execution out of Lua state authority. | SceneSim has fixture success/error/timeout behavior and a fake wall-clock subprocess deadline. It has not integrated a real provider or proved local model latency. |
 | DCBM runtime scheduling | FIFO queue and single active orchestration slot patterns | Compare against the SceneSim turn scheduler. Reuse only the scheduling contract or small generic utility; do not import business routing. | SceneSim's target is one serial queue shared by exactly two roles. DCBM queue behavior is designed for its own command/runtime lifecycle; equivalence is not assumed. |
 | DCBM Character privacy/memory | Recipient-specific context selection, bounded prompt projection, private-marker regression tests | Adapt the allowlist approach to per-persona knowledge and current DM. Preserve a separate public Scene view and prohibit private memory in room state. | SceneSim synthetic cross-persona DM/room fixtures test privacy. DCBM memory semantics and merchant-owned facts are domain-specific and are not portable as state rules. |
 | DCBM Prosody/XMPP | Transport adapter boundary, authenticated actor normalization, DM/room routing, offline smoke-test patterns and deployment separation | Reuse interface/testing patterns; implement a dedicated SceneSim Prosody configuration and synthetic accounts only after local gates. | SceneSim has an offline formatter/fixture, not a connected client, delivery acknowledgment, Prosody integration or reachability proof. Never use DCBM Dev chat or an existing XMPP environment. |
@@ -42,11 +43,11 @@ flowchart LR
 
 ### Compatibility ledger
 
-The DCBM source inventory is a planning snapshot, not a guarantee of current upstream state. Refresh the default branch through approved read-only access before implementation begins. Record exact DCBM revision and file/interface references in private engineering notes; the public compatibility claims below are deliberately limited.
+The DCBM source inventory is a planning snapshot, not a guarantee of current upstream state. It was refreshed through read-only access for the narrow compatibility check below. Record exact DCBM revision and file/interface references in private engineering notes; the public compatibility claims below are deliberately limited.
 
 | Boundary | Current status | Next proof required |
 |---|---|---|
-| Public scene beat through a supplied SEM32 profile/codec | Narrow fixture round-trip exists; mapped cue only | Re-run against refreshed approved dependency; pin profile; test profile mismatch, stale revision, duplicate event and unknown/unmapped code. |
+| Public scene beat through a supplied SEM32 profile/codec | Verified against refreshed DCBM default-branch source: golden packed beat and Scene-to-Character fixture turn pass | Keep the external profile revision pinned privately; expand only after checking each event mapping. Add current-stale/duplicate and unknown-code assertions if a new event type is introduced. |
 | Scene-to-Character recipient projection | Fixture protects the addressed Character projection and excludes another persona's private marker | Add versioned envelope provenance and assert exact provider payloads on every role as the schema evolves. |
 | DCBM SemanticAST/SceneSim event mapping | Partial conceptual alignment only | Create a mapping table for each event kind, trusted owner, visibility, profile representation and unsupported behavior. No mapping means fail closed. |
 | DCBM provider interface/SceneSim provider | Similar boundary shape; no direct runtime integration | Adapt typed status/result, deadline and deterministic fallback; verify serial order and that raw diagnostics never reach state, logs exposed to users or outbox. |
@@ -76,7 +77,7 @@ No VM, DNS, DHCP, routing, firewall, account, credential, package installation o
 
 ### Gate 0 — refresh source and authority map
 
-1. With approved read-only access, refresh/inspect the current DCBM default branch and record its exact commit privately. Read relevant module contracts and tests for semantic validation, SEM32, provider/fallback, queue, privacy projection, transport and Prosody deployment.
+1. Refresh/inspect the current DCBM default branch and record its exact commit privately. Read relevant module contracts and tests for semantic validation, SEM32, provider/fallback, queue, privacy projection, transport and Prosody deployment. A read-only current-default-branch refresh and narrow SEM32 test are now complete; module-sharing/license review remains open.
 2. Confirm reuse/license/sharing constraints for each candidate component. Produce a private source-to-SceneSim map with interface, revision, owner, adaptation, test, and private-data exclusions.
 3. Keep each SceneSim change reviewable and isolated. If sharing is not approved, implement an adapter against the documented contract instead of copying source.
 
@@ -101,7 +102,7 @@ No VM, DNS, DHCP, routing, firewall, account, credential, package installation o
 
 ### Gate 3 — local model feasibility
 
-1. Select one CPU model artifact and inference build after checking host and guest CPU support, RAM budget, license, source/provenance and runtime interface.
+1. First benchmark DCBM's current small CPU llama.cpp baseline against one synthetic café session. Confirm exact artifact/build, license, source/provenance, host and guest CPU support, RAM budget and runtime interface before accepting it; escalate only if measured quality/latency requires it.
 2. Run the same synthetic café scenario through the single serial queue. Measure cold start, time to first complete reply, full response time, peak memory, malformed-output/fallback rate and Scene/Character distinction.
 3. Capture the exact role-specific request payloads and verify that private facts never enter Scene, the wrong Character, or room output. Preserve fixture-only test coverage when inference is unavailable.
 
@@ -129,7 +130,7 @@ No VM, DNS, DHCP, routing, firewall, account, credential, package installation o
 
 | Decision / evidence | Owner | Needed before |
 |---|---|---|
-| Current DCBM revision and permission to reuse/share each module | Project maintainer | Gate 1 implementation |
+| Current DCBM revision and permission/license scope for reusing or publishing source | Project maintainer | Any source copy/vendor operation; adapters can proceed now |
 | Final SEM32 profile status and event mapping for invitations/consent/actions | SceneSim architecture owner | Any additional packed event kinds |
 | Lua SQLite binding and migration/rollback selection | SceneSim storage owner | Replacing the bridge |
 | Model artifact/build, license and latency budget | SceneSim runtime owner | Installing or benchmarking a real model |
@@ -141,6 +142,6 @@ No VM, DNS, DHCP, routing, firewall, account, credential, package installation o
 ## Evidence and limits
 
 - The playable CLI and offline test fixtures validate deterministic local behavior, typed persistence/replay, synthetic privacy boundaries, fixture delivery retries and a fake process deadline.
-- The opt-in SEM32 tests exercise a narrow mapped public beat using externally supplied modules. They do not prove all DCBM mappings or standard-level compatibility.
+- The opt-in SEM32 beat and full-turn tests pass against a refreshed read-only DCBM default-branch snapshot. They cover one mapped cue/profile and do not prove all DCBM mappings or standard-level compatibility.
 - No real local model, socket-based XMPP, Prosody service, Gajim session, `prd.inet` reachability, guest creation or production service has been verified here.
 - The host assessment is a point-in-time read-only snapshot. Current libvirt domain occupancy and all guest/client reachability remain unverified.
