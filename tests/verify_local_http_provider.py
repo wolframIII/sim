@@ -57,7 +57,9 @@ try:
     provider = LocalHTTPProvider(f"http://{host}:{port}", "fixture-only-token", 0.15)
     result = provider.generate({"capability": "mind", "input": "ROLE: Scene\nPUBLIC: café"})
     assert result.status == "success" and result.text == "The café is warm and quiet."
-    assert seen[-1] == {"prompt": "ROLE: Scene\nPUBLIC: café", "n_predict": 128}
+    assert seen[-1] == {"prompt": "ROLE: Scene\nPUBLIC: café", "stream": False,
+                        "temperature": 0, "n_predict": 32, "stop": ["\n"],
+                        "cache_prompt": False}
 
     start = time.monotonic()
     timeout = provider.generate({"capability": "mind", "input": "SYNTHETIC_TIMEOUT"})

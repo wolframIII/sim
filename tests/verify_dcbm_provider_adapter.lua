@@ -19,11 +19,11 @@ function fake:generate(request)
   elseif self.fail_marker and request.input:find(self.fail_marker, 1, true) then
     diagnostic = 'SYNTHETIC_RAW_PROVIDER_DIAGNOSTIC'
   elseif request.input:find('ROLE: Scene', 1, true) then
-    result = 'Rain taps softly on the café windows.'
+    result = 'SCENESIM/1|SCENE|Rain taps softly on the café windows.'
   elseif request.input:find('RECIPIENT: mina', 1, true) then
-    result = 'Mina smiles. That sounds lovely.'
+    result = 'SCENESIM/1|CHARACTER|Mina smiles. That sounds lovely.'
   elseif request.input:find('RECIPIENT: ren', 1, true) then
-    result = 'Ren nods. Tell me more.'
+    result = 'SCENESIM/1|CHARACTER|Ren nods. Tell me more.'
   else
     diagnostic = 'unexpected role-specific prompt'
   end
@@ -40,6 +40,16 @@ assert(rejected.ok == false and #calls == call_count)
 fake.response_override = string.rep('x', 301)
 local invalid_response = adapter:complete('Scene', {version=1, turn=1, scene='cafe'})
 assert(invalid_response.ok == false and invalid_response.code == 'invalid_response')
+for _, malformed in ipairs({
+  'SCENESIM/2|SCENE|stale schema',
+  'SCENESIM/1|CHARACTER|wrong role',
+  'SCENESIM/1|SCENE|multiple\nlines',
+  'SCENESIM/1|SCENE|',
+}) do
+  fake.response_override = malformed
+  local rejected_completion = adapter:complete('Scene', {version=1, turn=1, scene='cafe'})
+  assert(rejected_completion.ok == false and rejected_completion.code == 'invalid_response')
+end
 fake.response_override = nil
 calls = {}
 engine:remember('mina', 'private_note', 'MINA_PRIVATE_CAREER_MARKER')
@@ -50,8 +60,12 @@ local ok, reply = engine:ingress({id='mina-dm', channel='dm', sender='player',
 assert(ok and reply == 'Mina smiles. That sounds lovely.')
 assert(#calls == 2 and fake.max_concurrency == 1)
 assert(engine.queue:is_empty())
-assert(calls[1].capability == 'mind' and calls[1].input:find('ROLE: Scene', 1, true))
-assert(calls[2].capability == 'mind' and calls[2].input:find('ROLE: Character', 1, true))
+assert(calls[1].capability == 'mind' and calls[1].input:find('SCENESIM-PROMPT/1', 1, true))
+assert(calls[1].input:find('OUTPUT: Return exactly one line: SCENESIM/1|SCENE|', 1, true))
+assert(calls[1].input:find('ROLE: Scene', 1, true))
+assert(calls[2].capability == 'mind' and calls[2].input:find('SCENESIM-PROMPT/1', 1, true))
+assert(calls[2].input:find('OUTPUT: Return exactly one line: SCENESIM/1|CHARACTER|', 1, true))
+assert(calls[2].input:find('ROLE: Character', 1, true))
 assert(not calls[1].input:find('MINA_CURRENT_DM_MARKER', 1, true))
 assert(not calls[1].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
 assert(not calls[1].input:find('REN_PRIVATE_COAST_MARKER', 1, true))
