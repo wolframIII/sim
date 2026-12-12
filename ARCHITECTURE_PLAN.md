@@ -1,6 +1,6 @@
 # SceneSim architecture and delivery plan
 
-Status: planning baseline, 2026-12-12. This document turns the existing playable fixture and the reviewed DCBM/CC patterns into sequenced implementation and deployment work. It is not approval to provision or change FX infrastructure. Public notes omit local checkout paths, internal addresses, credentials and operator runbooks; record infrastructure operations in private notes. Approved DCBM source copies include their own revision provenance.
+Status: architecture review update, 2026-12-12. This plan records verified SceneSim/DCBM/CC building blocks, a current read-only FX preflight and sequenced implementation and deployment tasks. Public notes omit local checkout paths, internal network identifiers, credentials and operator runbooks. The FX inventory call is currently unresponsive, so the documented VM size remains a target rather than confirmed capacity. The owner explicitly approved scoped DCBM source reuse; retain source provenance and keep project-specific rules in SceneSim.
 
 ## Decision summary
 
@@ -9,8 +9,8 @@ Status: planning baseline, 2026-12-12. This document turns the existing playable
 - Keep one local model service behind a single serial queue. Start and test with deterministic providers; select and benchmark a concrete CPU model before installation or deployment.
 - Keep typed Lua event tables and SQLite as the durable event/replay store. The existing Python SQLite bridge is a prototype adapter; a Lua SQLite binding is a later migration only after store-contract parity and rollback/reopen evidence.
 - Treat SEM32 as a versioned Scene-to-Character interchange boundary, not the in-memory state model or prompt text. The reviewed codec/profile is draft/versioned. Reuse only mapped semantics and fail closed for unmapped simulation-specific events.
-- Target a dedicated FX QEMU/KVM guest (4 vCPU, 8 GiB RAM, 40 GiB thin disk) in private `prd.inet`, with its own non-federated Prosody service, separate persona JIDs and Gajim as the first client. This is a target, not a deployed system.
-- Benchmark DCBM's current Qwen3.5-0.8B GGUF Q4_K_M CPU baseline through llama.cpp as the first model candidate; it is not selected for deployment until exact artifact, license, runtime and SceneSim latency/resource checks pass.
+- Target a dedicated FX QEMU/KVM guest (4 vCPU, 8 GiB RAM, 40 GiB thin disk) on a private production network, with its own non-federated Prosody service, separate persona JIDs and Gajim as the first client. This is a target, not a deployed system.
+- Evaluate the exact DCBM llama.cpp service/model contract first: pinned runtime image and GGUF artifact, one inference slot, 4k context and a tested 6 GiB / 3 CPU service profile. The profile is not yet qualified inside SceneSim's 8 GiB guest target; verify the artifact license/provenance and measure full guest memory and latency before selecting it.
 - The owner of both projects explicitly approved copying and publishing DCBM source in SceneSim on 2026-12-12. Reuse scoped Lua modules when their contracts fit; retain upstream revision/path provenance and compatibility tests. Do not import DCBM business rules, live accounts, chats, credentials, or infrastructure settings.
 
 ```mermaid
@@ -21,25 +21,29 @@ flowchart LR
   Lua -->|recipient-filtered projection| Character[Character role: dialogue and proposed action]
   Character -->|untrusted proposal| Lua
   Lua --> Store[(SQLite event log and outbox)]
-  Store --> Adapter[Future isolated Prosody adapter]
+  Store --> Adapter[Durable Prosody adapter: planned]
   Lua --> Queue[One serial local inference queue]
   Queue --> Scene
   Queue --> Character
-  Adapter -. planned on dedicated guest .-> VM[FX QEMU/KVM in private prd.inet]
+  Adapter -. planned on dedicated guest .-> VM[FX QEMU/KVM on private network]
 ```
 
 ## Repository building-block inventory
 
 | Source area | Candidate building block | SceneSim decision | Evidence and limits |
 |---|---|---|---|
-| SceneSim fixture | Typed Lua engine, deterministic Scene/Character fixtures, SQLite event/outbox bridge, restart/replay, privacy projections, fixed subprocess deadline | Keep as the baseline and replace each fixture seam behind its current contract | Six local test entry points passed before this planning pass. No production model or live transport is integrated. |
+| SceneSim fixture | Typed Lua engine, deterministic Scene/Character fixtures, SQLite event/outbox bridge, restart/replay, privacy projections, fixed subprocess deadline | Keep as the baseline and replace each fixture seam behind its current contract | Nine offline Lua/Python suites pass. An optional disposable Prosody/nbxmpp smoke has passed against the actual ingress hooks; it uses an in-memory store and does not exercise the durable outbox. No production model or persistent transport is integrated. |
 | DCBM semantic layer | Canonical structured semantic AST, validators, semantic projection and model-safe field limits | Adapt the structural validation and allowlist patterns. Keep SceneSim state and simulation-specific event types in SceneSim. | DCBM's own architecture separates in-process tables from packed interchange and distinguishes authoritative, derived and optional values. No complete SceneSim schema mapping is established. |
-| DCBM SEM32 layer | Versioned profile, codecs, logical packet layer and golden round-trip tests | Vendor the reviewed semantic dependency closure behind a narrow adapter. Map only verified public scene cues; reject unknown codes/profile mismatch. | The pinned source snapshot now ships in `vendor/dcbm`; both default SceneSim fixtures pass against it. This verifies one `concept-quiet-tone` public cue only; invitations, actions, relationship changes and other event types remain unmapped. The profile remains draft/versioned, not a frozen standard. |
-| DCBM model boundary | Vendored bounded Lua `ModelProvider` request/result contract; small CPU llama.cpp model candidate | Adapt the contract to Scene and Character using strict role-specific projections and trusted output validation. Benchmark DCBM's nominated small CPU model candidate only after artifact, license, latency and resource checks. Keep provider execution out of Lua state authority. | The fake-adapter fixture proves synchronous Scene-then-Character calls, recipient-scoped context, bounded response handling and diagnostic containment. No real model or local inference latency is integrated. |
+| DCBM SEM32 layer | Versioned `SemanticAST`, validator, profile, logical packet, codecs, lexicon code tables and golden cases | Keep the reviewed closure under `vendor/dcbm`; map only verified public scene cues and reject unknown codes/profile mismatches. | Snapshot pin `83cb6b40004cb699c48584fa048990652e5c140d`; packed beat and Scene-to-Character turn pass. This proves one `concept-quiet-tone` cue only. Invitations, actions, relationship changes and other events remain unmapped; the profile is draft, not a frozen standard. |
+| DCBM provider and model service | [`ModelProvider.lua`](https://github.com/wolframIII/DCBM/blob/604c06234ad26a32feddf0ed48637cb6eecc2a43/Merchant/lua/ai/ModelProvider.lua), `LlamaCppProvider.lua`, bounded `HttpClient.lua`, `ModelRegistry.lua`, and [`service-contract.yml`](https://github.com/wolframIII/DCBM/blob/604c06234ad26a32feddf0ed48637cb6eecc2a43/deploy/ai/service-contract.yml) | Keep the tested generic contract and SceneSim adapter. Evaluate the current HTTP/JSON service contract as the first real-provider boundary; reuse only the compatible client/service source after its complete dependency and test closure is reviewed. | DCBM main at `604c06234ad26a32feddf0ed48637cb6eecc2a43` pins llama.cpp image digest `a48c794aabc51dc5f9663c358b946b79d4cc02de67ab4d508c2c850fd0bc20f8` and a GGUF revision/hash. Its tested profile is 1 slot, 4096 context, 128 generated tokens, 3 CPU cores and 6 GiB. SceneSim has not downloaded or benchmarked that artifact. The HTTP boundary uses standard JSON; JSON remains outside canonical Lua state. |
 | DCBM runtime scheduling | Bounded FIFO `QueueManager` plus one-active-request supervisor/orchestration pattern | Adapt bounded FIFO admission and one active provider slot. Keep SceneSim turn ordering and role scheduling in Lua; do not reuse DCBM packet containers, command-to-worker routing or commerce lifecycle. | Read-only review of [`QueueManager.lua`](https://github.com/wolframIII/DCBM/blob/83cb6b40004cb699c48584fa048990652e5c140d/Merchant/lua/runtime/QueueManager.lua) shows it expects packet containers and adds admin/user worker routes. The generic queue idea transfers; the module contract does not. The synchronous fixture now uses a SceneSim-owned serial queue; async backpressure remains unproven. |
 | DCBM Character privacy/memory | Recipient-specific context selection, bounded prompt projection, private-marker regression tests | Adapt the allowlist approach to per-persona knowledge and current DM. Preserve a separate public Scene view and prohibit private memory in room state. | SceneSim synthetic cross-persona DM/room fixtures test privacy. DCBM memory semantics and merchant-owned facts are domain-specific and are not portable as state rules. |
-| DCBM Prosody/XMPP | [`mod_merchant_dm.lua`](https://github.com/wolframIII/DCBM/blob/83cb6b40004cb699c48584fa048990652e5c140d/Merchant/lua/adapters/prosody/mod_merchant_dm.lua), [`mod_merchant_muc.lua`](https://github.com/wolframIII/DCBM/blob/83cb6b40004cb699c48584fa048990652e5c140d/Merchant/lua/adapters/prosody/mod_merchant_muc.lua), and [`xmpp_steward_spec.lua`](https://github.com/wolframIII/DCBM/blob/83cb6b40004cb699c48584fa048990652e5c140d/spec/xmpp_steward_spec.lua) | Adapt separate DM and MUC hook boundaries, authenticated actor handling and test patterns. For rooms, trust the server-provided occupant bare JID rather than the room nickname. Keep SceneSim JIDs, room allowlist and state ownership separate. | The normalized in-process adapter now tests synthetic DM/room routes, spoof rejection, dedupe and privacy. No Prosody plugin, socket client, server acknowledgment or reachability has been verified. Never use DCBM Dev chat or an existing XMPP environment. |
-| CC repository | Staged host preflight, desired-state VM configuration, CLI-based libvirt lifecycle, macvtap precedent, guest bootstrap and explicit verification/recovery gates | Follow the staged lifecycle and adapt into SceneSim-owned configuration/runbook after design review. Do not reuse CC addresses, network segment, host shim, credentials or service configuration. | CC is a process precedent. Its configured network and guest settings are not evidence that the candidate `prd.inet` path works for SceneSim. |
+| DCBM Prosody/XMPP | [`mod_merchant_dm.lua`](https://github.com/wolframIII/DCBM/blob/83cb6b40004cb699c48584fa048990652e5c140d/Merchant/lua/adapters/prosody/mod_merchant_dm.lua), [`mod_merchant_muc.lua`](https://github.com/wolframIII/DCBM/blob/83cb6b40004cb699c48584fa048990652e5c140d/Merchant/lua/adapters/prosody/mod_merchant_muc.lua), and [`xmpp_steward_spec.lua`](https://github.com/wolframIII/DCBM/blob/83cb6b40004cb699c48584fa048990652e5c140d/spec/xmpp_steward_spec.lua) | Adapt separate DM/MUC hooks, authenticated actor mapping and retry/test patterns. For MUC, use the server-provided occupant bare JID, never trust the room nickname as identity. Keep SceneSim route allowlists and state ownership local. | Synthetic ingress tests prove SQLite routing/dedupe/privacy. The new disposable Prosody/nbxmpp smoke proves one Mina DM and a room response through real stanzas; no durable outbox acknowledgment, reconnect, both persona DMs, Gajim or production reachability is proven. Never use DCBM Dev chat or an existing XMPP service. |
+| CC VM lifecycle | CC committed baseline at `8d996c0a3f4a937f23c50fa5bcf327f3543281c7`: staged host preflight, pinned guest image, declarative cloud-init/config, CLI-based system-libvirt lifecycle, dedicated NAT network, bootstrap, verification and recovery scaffolding | Reuse the preflight/deploy/verify/rollback workflow and least-privilege separation. Design a SceneSim-owned guest definition and access method; do not copy CC network XML, host shim, credentials, identities or service configuration. | The CC network is an architectural example, not proof for SceneSim's target segment. A direct guest attachment and a NAT network have different client and host-management paths; the operator must choose and verify one before guest creation. |
+
+### DCBM source freshness
+
+The vendored dependency pin remains `83cb6b40004cb699c48584fa048990652e5c140d`. A read-only GitHub comparison to DCBM main at `604c06234ad26a32feddf0ed48637cb6eecc2a43` found five later commits. The selected vendored SEM32 modules, `ModelProvider`, `LlamaCppProvider`, HTTP client, `QueueManager`, DM/MUC adapter modules and the model service contract were unchanged in that comparison; the changed paths were character/commercial code and provider/character specs. Keep the existing pin until an explicit dependency review calls for a newer version. The DCBM owner approved source inclusion; preserve attribution and this project's approved scope, and do not infer a blanket license for unreviewed source.
 
 ### Compatibility ledger
 
@@ -50,47 +54,48 @@ The DCBM source inventory is a planning snapshot, not a guarantee of current ups
 | Public scene beat through DCBM SEM32 profile/codec | Vendored current reviewed snapshot; golden packed beat and Scene-to-Character fixture turn pass by default | Keep the vendor pin updated through review; expand only after checking each event mapping. Extend stale/duplicate and unknown-code coverage when a new event type is introduced. |
 | Scene-to-Character recipient projection | Fixture protects the addressed Character projection and excludes another persona's private marker | Add versioned envelope provenance and assert exact provider payloads on every role as the schema evolves. |
 | DCBM SemanticAST/SceneSim event mapping | Partial conceptual alignment only | Create a mapping table for each event kind, trusted owner, visibility, profile representation and unsupported behavior. No mapping means fail closed. |
-| DCBM provider interface/SceneSim provider | Bounded contract vendored; in-process fake adapter tested through the Lua engine | Connect a local provider only after selecting the artifact and response protocol; preserve role-specific projection, serial order, deterministic fallback and diagnostic containment. |
+| DCBM provider interface/SceneSim provider | Bounded contract vendored; SceneSim adapter tested through the Lua engine with an in-process fake | Adapt the current DCBM authenticated HTTP/JSON service contract only after selecting the exact local artifact and runtime. Preserve role-specific projection, serial order, deterministic fallback, request timeout and diagnostic containment. |
 | DCBM queue/SceneSim scheduler | SceneSim-owned bounded FIFO in `typed/inference_queue.lua`; DCBM queue module not copied | The fixture verifies FIFO, capacity, one active lease and completion cleanup; provider-adapter fixtures verify Scene-before-Character and slot release after failure. Calls are still synchronous fixtures; real provider backpressure, timeout and concurrent ingress require local-runtime tests. |
-| DCBM XMPP/SceneSim transport | Normalized in-process fake ingress/outbox contract tested; no socket or server compatibility | Next run the same privacy/dedupe path through a loopback-only disposable Prosody instance and a real client library, only while the container/network boundary is isolated. Treat client/server acknowledgment separately from local enqueue. |
-| CC VM lifecycle/SceneSim deployment | Process pattern only | Define a SceneSim-specific private inventory/config and approved network path. No CC runtime configuration is copied. |
+| DCBM XMPP/SceneSim transport | Synthetic SQLite ingress/outbox contract plus an optional real-stanza smoke through a disposable Prosody instance and nbxmpp | Extend the smoke to both personas, durable outbox delivery/retry, dedupe, reconnect and explicit acknowledgment; then test with Gajim. Treat local commit, socket send and client receipt as separate states. |
+| CC VM lifecycle/SceneSim deployment | Process pattern reviewed against committed CC baseline; no CC runtime files copied | Use CC's staged preflight, declarative configuration, CLI lifecycle and recovery gates. Define and verify a SceneSim-specific network and host-management path; retain CC's topology and credentials in CC. |
 
-## FX and `prd.inet` infrastructure assessment
+## FX infrastructure assessment
 
-Assessment performed read-only on the FX host and checked against the CC deployment documentation. The host preflight indicates virtualization prerequisites are available and the proposed guest is reasonable to continue evaluating. Exact package, service and resource observations remain in private operator evidence. This is not resource reservation, guest-capacity proof under load, or deployment approval. Repeat the CC-style preflight immediately before scheduling VM creation.
+This is a sanitized, read-only point-in-time preflight compared with the committed CC deployment workflow. QEMU/KVM capability checks passed. The system libvirt CLI did not return domain, storage-pool or virtual-network inventory within the bounded read-only timeout. Do not infer that the host has no guests or free capacity: guest size, storage availability and workload headroom remain unverified for provisioning.
 
-This planning pass did not establish current libvirt domain occupancy or resource reservations; an authorized operator must inspect those before provisioning. The candidate private VLAN interface is present, but this inspection made no DNS lookup, DHCP query, packet probe, guest connection or client test. Therefore `sim.prd.inet`, address assignment, routing, firewall policy, guest egress, host-to-guest access and Gajim reachability remain unverified.
+The system libvirt CLI did not return domain, storage-pool or virtual-network inventory within the bounded read-only timeout. Do not infer that the host has no guests or free capacity. The previously noted candidate link was also absent from the current host link inventory. No DNS/DHCP query, address allocation, packet probe, guest connection or client test was made. Thus the exact private network path, guest address/name, routing, firewall policy, client reachability and host-to-guest administration path remain unverified.
 
-The candidate is a private libvirt macvtap attachment to the `prd.inet` network. Confirm the approved address/name source, DHCP reservation or static-address policy, gateway/DNS behavior, client paths, firewall rules, host access requirements and macvtap limitations with the network owner. The CC precedent uses an additional host-side access arrangement for its own topology; do not assume that arrangement transfers to this segment. Store the exact topology, addresses, interface details, DNS records, firewall requests and operator commands only in the private infrastructure change record.
+The CC repository contributes a useful staged process: inspect the host first, render guest configuration from a project-owned template, pin and validate the guest image, use the system-libvirt CLI, verify startup and guest identity, and retain rollback/recovery evidence. Its dedicated NAT network and host access arrangement are CC-specific. SceneSim's target requires a network-owner decision between a directly attached private segment and a SceneSim-owned isolated network with an explicit client path; also decide how the FX host will administer the guest. Keep the chosen addresses, names, link, routes, firewall changes and operator commands in the private infrastructure change record.
 
 Proposed guest boundary:
 
 - Dedicated QEMU/KVM guest for SceneSim; 4 vCPU, 8 GiB RAM and a 40 GiB thin-provisioned disk, subject to fresh capacity and occupancy review.
 - Independent, non-federated Prosody instance; distinct service name, accounts, persona JIDs and private room. No shared identity, database, process, port or configuration with DCBM or existing FX services.
-- One CPU local inference service shared by Scene and Character through a serial queue. Choose a model/build only after a synthetic performance and licensing review; the fake child timeout is not a real inference benchmark.
+- One CPU local inference service shared by Scene and Character through a serial queue. DCBM's current candidate service profile requests 3 CPU cores and 6 GiB; measure it inside the 4-vCPU/8-GiB target rather than assuming that profile fits alongside the guest OS, Prosody and SceneSim.
 - Gajim first for manual testing. Confirm client-to-guest path and TLS/name handling before enabling user data.
 - Private operator runbook for creation, rollback, secrets, certificates, backups and recovery. Public repository contains only sanitized desired-state interfaces and task gates.
 
-No VM, DNS, DHCP, routing, firewall, account, credential, package installation or existing-service change was made during this assessment.
+No VM, DNS, DHCP, route, firewall, account, credential, package installation or existing-service change was made during this assessment.
 
 ## Sequenced implementation and deployment tasks
 
 ### Gate 0 — refresh source and authority map
 
-1. Refresh/inspect the current DCBM default branch and read relevant module contracts/tests for semantic validation, SEM32, provider/fallback, queue, privacy projection, transport and Prosody deployment. The reviewed current snapshot, owner approval, minimal semantic dependency closure and bounded provider-contract adapter are now in place.
-2. Record source pin, included file set, adaptation boundary and private-data exclusions in vendor provenance and this plan. Keep queue and XMPP patterns as SceneSim-owned adapters until each has its own integration proof.
-3. Keep each SceneSim change reviewable and isolated. The owner explicitly approved source copying/publication in this public repository; copy only reviewed dependencies that fit the contract and retain revision/path provenance.
+1. Compare DCBM main `604c06234ad26a32feddf0ed48637cb6eecc2a43` with the vendored pin `83cb6b40004cb699c48584fa048990652e5c140d`. Five later commits did not change the selected semantic/provider/queue/XMPP modules or model-service contract; the changed paths were character/commercial code and provider/character tests.
+2. Keep the 59-module SEM32/provider dependency closure and its provenance in `vendor/dcbm/README.md`. The owner approved this source reuse; the SceneSim event model, privacy policy, turn scheduling and transport state remain project-owned.
+3. Use the current DCBM `service-contract.yml` and llama.cpp client as the next local-provider candidate. It is reviewed but not yet vendored or connected; first prove its complete dependency closure, model artifact licensing and fit against SceneSim's local provider interface.
+4. Use the committed CC baseline as a process reference only: host preflight, declarative guest inputs, pinned image, CLI-managed lifecycle, explicit verification and rollback/recovery. Do not copy CC's host/network/identity configuration.
 
-**Exit:** current source revision and reuse permission are recorded; no secrets, chats or infrastructure configuration are in the public repo. The SEM32 closure and bounded provider contract meet this gate; queue, real inference and XMPP remain unintegrated.
+**Exit:** selected DCBM source provenance and owner approval are current, the CC process patterns are mapped, and no credentials, chats or private infrastructure configuration enter the public repo. This gate is complete for the reviewed modules; an explicit DCBM source refresh remains a reviewed change, not automatic drift.
 
 ### Gate 1 — semantic and provider integration
 
-1. Freeze only the SceneSim event envelope that the application controls: schema version, event ID, scene revision, event kind, actor/provenance and visibility. Keep those fields outside packed SEM32 unless the selected profile explicitly defines them.
-2. Build an event compatibility table. Start with one public Scene beat. Mark invitations, consent outcomes, speech, relationship changes and private memories as unsupported until each has a verified representation and trust policy.
-3. Re-run real codec/profile pack/decode tests using the approved pinned dependency. Verify exact recipient delivery, unknown/mismatched profile rejection, stale/duplicate handling, and no private value enters the wrong role.
-4. Adapt provider requests/results to explicit success/timeout/error/invalid statuses; keep raw diagnostics private. Exercise deterministic fallback and prove Lua state is unchanged by an error or prose-only output.
+1. Maintain the SceneSim-owned event envelope: schema version, event ID, scene revision, event kind, actor/provenance and visibility. Keep transport/replay identity and trusted metadata outside packed SEM32 unless the selected profile explicitly defines them.
+2. Add and maintain a mapping table for each event kind. The public `concept-quiet-tone` scene cue is mapped and tested; invitations, acceptance/decline, consent outcomes, speech, relationship changes, actions and private memories remain unsupported by SEM32 until each has an explicit mapping and trust policy.
+3. Keep the golden packed round-trip, profile mismatch, stale/duplicate, unknown-code, exact recipient payload and privacy regressions in the offline suite.
+4. Keep deterministic provider success/timeout/error/invalid results and fallback state-neutral. When the local service is introduced, preserve role-specific payload capture, raw-diagnostic containment and one serial request slot.
 
-**Exit:** versioned public-beat integration passes, unsupported events fail closed, exact Scene and Character payloads are captured in synthetic tests, and all prior offline suites pass.
+**Exit:** the mapping table and code agree, every unsupported event fails closed, Scene and Character payloads are privacy-tested, and all offline suites pass.
 
 ### Gate 2 — native SQLite store and recovery parity
 
@@ -102,28 +107,29 @@ No VM, DNS, DHCP, routing, firewall, account, credential, package installation o
 
 ### Gate 3 — local model feasibility
 
-1. Candidate located during the 2026-12-12 read-only review: [`gguf/Qwen3.5-0.8B-GGUF:Q4_K_M`](https://huggingface.co/gguf/Qwen3.5-0.8B-GGUF), listed as a 542 MB weight file with [llama.cpp usage instructions](https://huggingface.co/gguf/Qwen3.5-0.8B-GGUF?local-app=llama.cpp); that file size is not a runtime RAM estimate. The [Qwen model card](https://huggingface.co/Qwen/Qwen3.5-0.8B) declares Apache-2.0 for the base model; [llama.cpp declares MIT](https://github.com/ggml-org/llama.cpp/blob/master/LICENSE). This is not a frozen artifact selection: before download or use, pin the exact GGUF repository revision and verify the quantized artifact's provenance/license, exact runtime build/license and host/guest CPU support. The host currently has no llama.cpp executable/package or model file in the checked paths.
-2. After an approved artifact is available locally, benchmark the same synthetic café session. Confirm RAM budget and runtime interface before accepting it; escalate only if measured quality/latency requires it.
-3. Run the same synthetic café scenario through the single serial queue. Measure cold start, time to first complete reply, full response time, peak memory, malformed-output/fallback rate and Scene/Character distinction.
-4. Capture the exact role-specific request payloads and verify that private facts never enter Scene, the wrong Character, or room output. Preserve fixture-only test coverage when inference is unavailable.
+1. The DCBM service contract at `604c06234ad26a32feddf0ed48637cb6eecc2a43` pins llama.cpp container image digest `a48c794aabc51dc5f9663c358b946b79d4cc02de67ab4d508c2c850fd0bc20f8` and the [GGUF artifact revision `e657f288c2916c3b9ce70ecebc1ee6d9285183f8` with SHA-256 `fb89581c3863314f6e6e1810f11b0bbb30a07315e7b1229a5c7db10fb0100ca6`](https://github.com/wolframIII/DCBM/blob/604c06234ad26a32feddf0ed48637cb6eecc2a43/deploy/ai/service-contract.yml). Verify the quantized artifact's own license/provenance and the runtime image's platform support before any download or deployment.
+2. Reuse the DCBM product contract as an adapter candidate: authenticated HTTP, a private bearer-key file, standard JSON at `/completion`, one server slot and queue-until-free behavior. DCBM's provider client has an 8-second default request deadline while its service profile allows up to 120 seconds of HTTP inactivity; measure SceneSim end-to-end turn latency and choose a deadline budget explicitly.
+3. Test the DCBM profile's 3 CPU cores, 6 GiB service memory, 4096-token context and 128-token output inside the proposed 4-vCPU/8-GiB VM together with the guest OS, Prosody, SQLite and Lua engine. The model service leaves little nominal memory/CPU headroom; do not assume the target size is sufficient or increase it without measured evidence.
+4. Benchmark the synthetic café turn through the serial Scene/Character queue. Measure cold start, time to first/full turn, peak memory, invalid-result/fallback rate, distinct voices and exact per-role request payloads. Keep private facts out of Scene, the wrong Character and room output. No model artifact or inference image was pulled for this architecture review.
 
 **Exit:** accepted latency/resource budget and a reliable fallback; no deployment relies on cloud or DL resources.
 
 ### Gate 4 — private transport acceptance
 
 1. Define the SceneSim ingress identity, player identity, two persona identities, one reserved private room and allowed DM/room routes in private operator configuration.
-2. Build a disposable isolated non-federated Prosody instance with synthetic accounts, separate storage and no production/existing-XMPP connection.
-3. Test through Gajim: login, DM each persona, room message, duplicate/reconnect behavior, outbox retry and observed delivery acknowledgment. Prove DM facts do not appear in room state/output.
+2. Keep the passed `tests/prosody` smoke as a protocol gate: a disposable Prosody container on an internal-only Podman network, loopback-bound host port, synthetic accounts, and an nbxmpp client. The fixture has no production/existing-XMPP connection and requires a pre-cached image; it is optional rather than part of GitHub Actions.
+3. Extend the test adapter so the real socket sends/responses use the durable typed SQLite outbox rather than sending the in-memory engine reply directly. Test DMs to Mina and Ren, room egress, duplicate stanza IDs, reconnect, restart/replay, outbox retry, recipient isolation and observed client/server acknowledgment.
+4. Repeat the accepted DM/room scenarios with Gajim after the service path is durable. Keep fixture/test identities and all service-specific values in private configuration.
 
-**Exit:** real-client acceptance on isolated test infrastructure, with local enqueue, socket send and server/client acknowledgment reported as distinct outcomes.
+**Exit:** real-client acceptance on isolated test infrastructure, with local commit, socket send, server acknowledgment and client receipt reported as separate outcomes.
 
-### Gate 5 — FX / `prd.inet` VM deployment
+### Gate 5 — FX private-network VM deployment
 
-1. Repeat host preflight and obtain authorized libvirt inventory/capacity review. Confirm the 4-vCPU/8-GiB/40-GiB allocation and storage policy.
-2. Agree the `prd.inet` naming/address/DHCP/DNS/routing/firewall/client path with the network owner. Explicitly decide how host-to-guest operations work with the selected macvtap mode. Do not proceed while the path is uncertain.
-3. Prepare the guest image and hardened base with a SceneSim-specific, private desired-state configuration. Add least-privilege operator access and private secret/certificate handling through the approved mechanism; do not copy CC credentials or role assignments.
-4. Provision the guest only after Gates 0–4 are accepted and the network/resource plan is approved. Install the separate Prosody and local inference/runtime, then connect Gajim using synthetic accounts first.
-5. Verify reboot/start, restore, logs/permissions, DM and room routing, no federation, no access to DCBM/existing services, and owner-approved backup/retention. Record live evidence privately.
+1. Resolve the current libvirt CLI timeout and collect read-only domain, storage-pool and network inventory. Repeat the CC-style preflight and confirm the 4-vCPU/8-GiB/40-GiB allocation against active guests, storage policy and workload headroom.
+2. Obtain the private network-owner decision for the guest attachment and client path. Compare direct private-segment attachment with a SceneSim-owned isolated network; decide how the FX host and Gajim clients reach the guest. The previously noted host-link candidate was absent in the latest check, so do not configure against that stale assumption.
+3. Prepare a SceneSim-specific guest image and declarative desired state, least-privilege operator access, private secrets/certificates, firewall/DNS/address requirements, monitoring, backups and recovery. Reuse CC's process pattern, not its addresses, network XML, host shim, credentials or identity roles.
+4. After Gates 0–4, model fit, libvirt inventory and network decisions are accepted, provision the isolated guest and independent non-federated Prosody; connect Gajim with synthetic accounts first.
+5. Verify boot/restart, backup/restore, logs/permissions, DM/room isolation, no federation, and no access to DCBM or existing services. Record live evidence privately.
 
 **Exit:** operator confirms VM identity, guest/client reachability, service isolation, recovery and private-network controls. Until then report the service as not deployed.
 
@@ -131,18 +137,20 @@ No VM, DNS, DHCP, routing, firewall, account, credential, package installation o
 
 | Decision / evidence | Owner | Needed before |
 |---|---|---|
-| Refresh cadence and maintainer for the pinned DCBM semantic source snapshot | SceneSim maintainer | Any vendor update |
+| Refresh cadence and maintainer for the pinned DCBM semantic source snapshot and selected provider closure | SceneSim maintainer | Any vendor update |
 | Final SEM32 profile status and event mapping for invitations/consent/actions | SceneSim architecture owner | Any additional packed event kinds |
 | Lua SQLite binding and migration/rollback selection | SceneSim storage owner | Replacing the bridge |
-| Model artifact/build, license and latency budget | SceneSim runtime owner | Installing or benchmarking a real model |
-| System libvirt inventory and fresh resource preflight | Authorized FX operator | Gate 5 guest creation |
-| `prd.inet` address/name/DNS/DHCP and client path | Network owner | Gate 5 network configuration |
-| macvtap host access and firewall decision | FX/network operator | Guest operations and acceptance |
+| Exact GGUF artifact license/provenance and model-image approval | SceneSim runtime owner | Downloading or deploying inference |
+| Fit of the DCBM 6-GiB/3-CPU model profile inside the 8-GiB/4-vCPU guest | SceneSim runtime and infrastructure owners | Selecting the guest/model configuration |
+| System libvirt inventory and fresh resource preflight; resolve CLI timeout | Authorized FX operator | Gate 5 guest creation |
+| Private network attachment, client address/name path and host-to-guest management route | FX/network owner | Gate 5 network configuration |
 | Prosody host names, TLS, identities, private backup and retention | SceneSim operator | Gate 4/5 service configuration |
 
 ## Evidence and limits
 
 - The playable CLI and offline test fixtures validate deterministic local behavior, typed persistence/replay, synthetic privacy boundaries, fixture delivery retries and a fake process deadline.
 - The vendored SEM32 beat and full-turn tests pass by default against the reviewed DCBM source snapshot. They cover one mapped cue/profile and do not prove all DCBM mappings or standard-level compatibility.
-- No real local model, socket-based XMPP, Prosody service, Gajim session, `prd.inet` reachability, guest creation or production service has been verified here.
-- The host assessment is a point-in-time read-only snapshot. Current libvirt domain occupancy and all guest/client reachability remain unverified.
+- The optional `tests/prosody` smoke passed with actual nbxmpp DM and room stanzas against a disposable Prosody container. It uses a volatile in-memory store and does not prove durable outbox delivery, server acknowledgment, reconnect, duplicates, both persona DMs, Gajim or production reachability.
+- DCBM main at `604c06234ad26a32feddf0ed48637cb6eecc2a43` was compared with the current vendor pin. The chosen semantic/provider/queue/XMPP modules and model service contract are unchanged; the newly reviewed llama.cpp model profile is a candidate, not an installed runtime.
+- The FX preflight is read-only and time-specific: KVM/QEMU capability checks pass with noted warnings and current memory/storage snapshots have headroom, but system-libvirt domain/pool/network queries time out. The previously noted candidate link is absent from the current host link list. Guest occupancy, exact network placement and every guest/client route remain unverified.
+- No model artifact, inference service, guest VM, DNS/DHCP/firewall change, persistent Prosody service or production deployment was made during this plan update.
