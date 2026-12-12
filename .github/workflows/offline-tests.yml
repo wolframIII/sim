@@ -1,0 +1,27 @@
+name: Offline tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4
+          sudo ln -sf /usr/bin/lua5.4 /usr/bin/lua
+      - name: Run offline fixture checks
+        run: |
+          mkdir -p work
+          /usr/bin/lua tests/verify.lua
+          python3 tests/verify_playable_cli.py
+          python3 tests/verify_provider_deadline.py
+          python3 tests/verify_xmpp_fixture.py
