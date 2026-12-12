@@ -7,7 +7,7 @@ end
 function Engine.new(store, provider, public_beat_codec)
   local self=setmetatable({store=store,public_beat_codec=public_beat_codec,state=state(),
     queue=InferenceQueue.new()},Engine)
-  self.state.seen={}
+  self.state.seen={}; self.state.invitations={}
   self.provider=provider or require('typed.fixture_provider').new()
   self:replay(store:load())
   return self
@@ -18,14 +18,20 @@ function Engine:apply(e)
   elseif e.kind=='speech' then
     self.state.turn=math.max(self.state.turn,e.turn)
     self.state.transcript[#self.state.transcript+1]={character=e.character,text=e.text}
-  elseif e.kind=='knowledge' then self.state.knowledge[e.character][e.fact]=e.fact_value end
+  elseif e.kind=='knowledge' then self.state.knowledge[e.character][e.fact]=e.fact_value
+  elseif e.kind=='invitation' then
+    self.state.invitations[e.fact]={id=e.fact,character=e.character,activity=e.text,status=e.fact_value}
+  elseif e.kind=='invitation_decision' then
+    local invitation=self.state.invitations[e.fact]
+    if invitation then invitation.status=e.fact_value end
+  end
 end
 function Engine:replay(events) for _,e in ipairs(events) do self:apply(e) end end
-function Engine:projection(id, turn, current_dm, beat)
+function Engine:projection(id, turn, current_dm, beat, invitation)
   local p=personas.get(id); assert(p,'unknown persona')
   local known={}; for k,v in pairs(self.state.knowledge[id]) do known[k]=v end
   return {version=1,turn=turn,recipient=id,persona={name=p.name,age=p.age,style=p.style},
-    mood=self.state.moods[id],known=known,current_dm=current_dm,scene_beat=beat}
+    mood=self.state.moods[id],known=known,current_dm=current_dm,scene_beat=beat,invitation=invitation}
 end
 function Engine:prompt(id)
   local p=self:projection(id,self.state.turn,nil,self.state.beat)
@@ -40,12 +46,17 @@ function Engine:propose(id, action)
   local e={kind='speech',turn=self.state.turn+1,character=id,text=action.text}
   self.store:append({e}); self:apply(e); return e.text
 end
-function Engine:validate_proposal(role, proposal, turn, character)
+function Engine:validate_proposal(role, proposal, turn, character, request)
   assert(type(proposal)=='table' and proposal.version==1 and proposal.turn==turn,'invalid or stale proposal envelope')
   if role=='Scene' then
     assert(proposal.kind=='scene_beat' and type(proposal.text)=='string' and #proposal.text>0 and #proposal.text<=300,'invalid scene proposal')
   elseif role=='Character' then
     assert(proposal.kind=='speech' and proposal.character==character and type(proposal.text)=='string' and #proposal.text>0 and #proposal.text<=500,'invalid character proposal')
+    if proposal.action ~= nil then
+      assert(request.invitation and type(proposal.action)=='table' and proposal.action.kind=='invitation_decision' and
+        proposal.action.invitation_id==request.invitation.id and
+        (proposal.action.status=='accepted' or proposal.action.status=='declined'),'invalid character action')
+    end
   else error('invalid role') end
   assert(not proposal.text:find('[\t\r\n]'),'proposal contains forbidden delimiter')
   return proposal
@@ -64,17 +75,17 @@ function Engine:provider_proposal(role, request, turn, character)
   local completed=self.queue:complete(task)
   if not completed then return nil end
   if not ok or type(result)~='table' or result.ok~=true then return nil end
-  local valid,proposal=pcall(self.validate_proposal,self,role,result.proposal,turn,character)
+  local valid,proposal=pcall(self.validate_proposal,self,role,result.proposal,turn,character,request)
   if not valid then return nil end
   return proposal
 end
-function Engine:generate(character, turn, current_dm)
+function Engine:generate(character, turn, current_dm, invitation)
   -- Scene receives public scene scheduling context only; player text is private
   -- to the addressed Character and never crosses this boundary.
   local scene_request={version=1,turn=turn,scene='cafe',public_beat=self.state.beat}
   local scene=self:provider_proposal('Scene',scene_request,turn,character)
   if not scene then scene={version=1,kind='scene_beat',turn=turn,text=self.state.beat or fallback_scene} end
-  local request=self:projection(character,turn,current_dm,scene.text)
+  local request=self:projection(character,turn,current_dm,scene.text,invitation)
   -- Opt-in fixture only. Scene supplies a concept, never a trusted header or packed bytes.
   if self.public_beat_codec and scene.public_cue=='concept-quiet-tone' then
     local h={version=1,kind='scene_beat',visibility='public',event_id='scene-'..turn,revision=turn}
@@ -114,7 +125,12 @@ function Engine:ingress(input)
   assert(personas.get(character),'invalid recipient')
   local turn=self.state.turn+1
   local scene_proposal,speech
-  if input.channel=='dm' then scene_proposal,speech=self:generate(character,turn,input.text) end
+  local invitation
+  if input.intent=='invite' then
+    assert(input.channel=='dm' and type(input.activity)=='string' and #input.activity>0 and #input.activity<=120,'invalid invitation')
+    invitation={id=input.id..':invitation',activity=input.activity,status='pending'}
+  else assert(input.intent==nil,'invalid input intent') end
+  if input.channel=='dm' then scene_proposal,speech=self:generate(character,turn,input.text,invitation) end
   local event={kind='input',turn=turn,character=character,text=input.text,input_id=input.id,channel=input.channel,sender=input.sender}
   local reply
   local events={event}
@@ -122,6 +138,10 @@ function Engine:ingress(input)
     local scene_event={kind='scene_beat',turn=turn,text=scene_proposal.text}
     local speech_event={kind='speech',turn=turn,character=character,text=speech.text}
     events[#events+1]=scene_event; events[#events+1]=speech_event; reply=speech.text
+    if invitation then
+      events[#events+1]={kind='invitation',turn=turn,character=character,text=invitation.activity,fact=invitation.id,fact_value='pending'}
+      if speech.action then events[#events+1]={kind='invitation_decision',turn=turn,character=character,fact=invitation.id,fact_value=speech.action.status} end
+    end
   else
     reply=character..' is listening in the café.'
   end

@@ -34,7 +34,7 @@ conn.execute("PRAGMA journal_mode=WAL")
 conn.executescript("""
 CREATE TABLE IF NOT EXISTS events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL CHECK(kind IN ('scene_beat','speech','knowledge','input')),
+    kind TEXT NOT NULL CHECK(kind IN ('scene_beat','speech','knowledge','input','invitation','invitation_decision')),
     turn INTEGER NOT NULL,
     character TEXT,
     text TEXT,
@@ -58,6 +58,19 @@ CREATE TABLE IF NOT EXISTS fake_receipts (
     recipient TEXT NOT NULL
 );
 """)
+# Extend the closed event vocabulary without changing existing typed columns.
+event_sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='events'").fetchone()[0]
+if "'invitation'" not in event_sql:
+    with conn:
+        conn.execute("ALTER TABLE events RENAME TO events_legacy")
+        conn.execute("""CREATE TABLE events (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL CHECK(kind IN ('scene_beat','speech','knowledge','input','invitation','invitation_decision')),
+            turn INTEGER NOT NULL, character TEXT, text TEXT, fact TEXT, fact_value TEXT,
+            input_id TEXT UNIQUE, channel TEXT, sender TEXT)""")
+        conn.execute("""INSERT INTO events(seq,kind,turn,character,text,fact,fact_value,input_id,channel,sender)
+            SELECT seq,kind,turn,character,text,fact,fact_value,input_id,channel,sender FROM events_legacy""")
+        conn.execute("DROP TABLE events_legacy")
 # Upgrade databases created by earlier offline checkpoints.
 outbox_columns = {row[1] for row in conn.execute("PRAGMA table_info(outbox)")}
 if "delivery_id" not in outbox_columns:

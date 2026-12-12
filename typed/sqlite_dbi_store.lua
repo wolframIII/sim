@@ -94,7 +94,7 @@ local function initialize(db)
   local statements = {
     [[CREATE TABLE IF NOT EXISTS events (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
-      kind TEXT NOT NULL CHECK(kind IN ('scene_beat','speech','knowledge','input')),
+      kind TEXT NOT NULL CHECK(kind IN ('scene_beat','speech','knowledge','input','invitation','invitation_decision')),
       turn INTEGER NOT NULL, character TEXT, text TEXT, fact TEXT, fact_value TEXT,
       input_id TEXT UNIQUE, channel TEXT, sender TEXT)]],
     [[CREATE TABLE IF NOT EXISTS outbox (
@@ -111,6 +111,23 @@ local function initialize(db)
   for _, sql in ipairs(statements) do
     local statement = execute(db, sql)
     statement:close()
+  end
+  local event_schema = all(db, "SELECT sql FROM sqlite_master WHERE type='table' AND name='events'")
+  if event_schema[1] and not tostring(event_schema[1].sql):find("'invitation'", 1, true) then
+    local migration = {
+      'ALTER TABLE events RENAME TO events_legacy',
+      [[CREATE TABLE events (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK(kind IN ('scene_beat','speech','knowledge','input','invitation','invitation_decision')),
+        turn INTEGER NOT NULL, character TEXT, text TEXT, fact TEXT, fact_value TEXT,
+        input_id TEXT UNIQUE, channel TEXT, sender TEXT)]],
+      [[INSERT INTO events(seq,kind,turn,character,text,fact,fact_value,input_id,channel,sender)
+        SELECT seq,kind,turn,character,text,fact,fact_value,input_id,channel,sender FROM events_legacy]],
+      'DROP TABLE events_legacy',
+    }
+    transaction({db=db}, function()
+      for _, sql in ipairs(migration) do local statement=execute(db,sql); statement:close() end
+    end)
   end
   local columns = all(db, 'PRAGMA table_info(outbox)')
   local has_delivery, has_ack, has_character = false, false, false

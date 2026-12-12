@@ -36,6 +36,17 @@ try:
     assert 'Room turn 4 | You: Good morning, café! | Café:' in reopened
     assert 'One more question' not in reopened
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in reopened
+
+    invited=run('/invite mina coffee next Saturday\n/invite ren visit the art gallery\n/invitations\n/roomlog\n/quit\n')
+    assert 'Invitation accepted | coffee next Saturday' in invited
+    assert 'Invitation declined | visit the art gallery' in invited
+    assert 'MINA_LOCAL_PRIVATE_MARKER' not in invited
+    replay=run('/invitations\n/quit\n')
+    assert 'mina | accepted | coffee next Saturday' in replay
+    assert 'ren | declined | visit the art gallery' in replay
+    assert 'MINA_LOCAL_PRIVATE_MARKER' not in replay
+    shared=run('/roomlog\n/quit\n')
+    assert 'coffee next Saturday' not in shared and 'visit the art gallery' not in shared
     launch=subprocess.run(['/usr/bin/lua','scripts/play_fixture.lua'],cwd=ROOT,
                           input='/dm mina Hello café\n/quit\n',text=True,
                           capture_output=True,timeout=10,check=True,umask=0o022).stdout
