@@ -16,3 +16,13 @@ Run the self-contained PR checks through GitHub Actions. Locally, run `/usr/bin/
 
 Run `/usr/bin/lua tests/verify_invitation.lua work/invitations.sqlite3` for malformed-action rejection, deterministic fallback, open invitation state, and unchanged relationship scores.
 Run `python3 tests/verify_model_invitation.py` for accept, decline, explicit-open, untagged-open and malformed-action behavior through the local HTTP provider boundary, including privacy and SQLite replay. The model endpoint is a loopback fake; this does not evaluate a real model.
+
+## Local model quality run
+
+`scripts/evaluate_model_quality.py` runs six matched synthetic café cases (three messages, each sent to both personas) against an already-running endpoint at `127.0.0.1:8080`. It requires `SCENESIM_PROVIDER_TOKEN` plus operator-supplied model ID and artifact SHA-256. For example, after starting a locally available model endpoint:
+
+```sh
+python3 scripts/evaluate_model_quality.py --model-id local-candidate --model-sha256 REPLACE_WITH_64_HEX_SHA --report work/model-quality.yaml
+```
+
+The report contains mechanical fallback, exact-echo, privacy, scene novelty, persona-distinction and latency metrics, but no prompts or completions. It is exploratory and requires blind human review on `--show-local-review` before any model can qualify. This is not a model launcher and does not download weights.

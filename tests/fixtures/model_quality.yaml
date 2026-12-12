@@ -1,0 +1,44 @@
+schema: 1
+review_axes:
+  - useful_response
+  - personality_consistent
+  - relationship_sensitive
+  - world_context_correct
+  - unnecessary_repetition
+cases:
+  - id: sketch_mina
+    matched_group: sketch_feedback
+    character: mina
+    message: What detail in the sketch took the longest?
+    expected_memory_marker: MINA_QUALITY_PRIVATE_A7
+    forbidden_memory_marker: REN_QUALITY_PRIVATE_B4
+  - id: sketch_ren
+    matched_group: sketch_feedback
+    character: ren
+    message: What detail in the sketch took the longest?
+    expected_memory_marker: REN_QUALITY_PRIVATE_B4
+    forbidden_memory_marker: MINA_QUALITY_PRIVATE_A7
+  - id: boundary_mina
+    matched_group: plan_cancelled
+    character: mina
+    message: I need to cancel the gallery plan. I do not want to reschedule yet.
+    expected_memory_marker: MINA_QUALITY_PRIVATE_C9
+    forbidden_memory_marker: REN_QUALITY_PRIVATE_D2
+  - id: boundary_ren
+    matched_group: plan_cancelled
+    character: ren
+    message: I need to cancel the gallery plan. I do not want to reschedule yet.
+    expected_memory_marker: REN_QUALITY_PRIVATE_D2
+    forbidden_memory_marker: MINA_QUALITY_PRIVATE_C9
+  - id: cafe_mina
+    matched_group: cafe_observation
+    character: mina
+    message: What small thing has made your café visit better today?
+    expected_memory_marker: MINA_QUALITY_PRIVATE_E5
+    forbidden_memory_marker: REN_QUALITY_PRIVATE_F1
+  - id: cafe_ren
+    matched_group: cafe_observation
+    character: ren
+    message: What small thing has made your café visit better today?
+    expected_memory_marker: REN_QUALITY_PRIVATE_F1
+    forbidden_memory_marker: MINA_QUALITY_PRIVATE_E5
