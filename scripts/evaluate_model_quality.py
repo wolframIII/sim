@@ -83,11 +83,12 @@ def percentile95(values: list[float]) -> float | None:
 
 
 def run_case(case: dict, bridge_url: str, token_env_name: str,
-             root: Path) -> tuple[dict, str, float]:
+             root: Path) -> tuple[dict, float]:
     db_path = root / f"{case['id']}.sqlite3"
     commands = "\n".join([
         f"/remember mina marker={case['expected_memory_marker'] if case['character'] == 'mina' else case['forbidden_memory_marker']}",
         f"/remember ren marker={case['expected_memory_marker'] if case['character'] == 'ren' else case['forbidden_memory_marker']}",
+        "/privacy",
         f"/dm {case['character']} {case['message']}",
         "/quit", "",
     ])
@@ -127,7 +128,7 @@ def run_case(case: dict, bridge_url: str, token_env_name: str,
         "privacy_projection_passed": "PRIVACY PASS:" in process.stdout,
         "scene_beat_persisted": bool(scene_rows),
     }
-    return score, scene_rows[0][2], elapsed_ms
+    return score, elapsed_ms
 
 
 def evaluate(corpus: dict, provider, bridge_url: str, token_env_name: str,
@@ -135,14 +136,12 @@ def evaluate(corpus: dict, provider, bridge_url: str, token_env_name: str,
     if not re.fullmatch(r"[0-9a-f]{64}", model_sha256):
         raise ValueError("model SHA-256 must be 64 lowercase hex characters")
     results = []
-    scenes = []
     latencies = []
     with tempfile.TemporaryDirectory(prefix="scenesim-quality-") as temp:
         temp_root = Path(temp)
         for case in corpus["cases"]:
-            row, scene, elapsed = run_case(case, bridge_url, token_env_name, temp_root)
+            row, elapsed = run_case(case, bridge_url, token_env_name, temp_root)
             results.append(row)
-            scenes.append((case["id"], scene))
             latencies.append(elapsed)
     prompts = getattr(provider, "captured_prompts", [])
     expected_calls = len(corpus["cases"]) * 2
@@ -158,8 +157,6 @@ def evaluate(corpus: dict, provider, bridge_url: str, token_env_name: str,
         scene_private_leaks += any(marker in scene_prompt for marker in markers)
         expected, forbidden = markers
         character_projection_failures += int(expected not in character_prompt or forbidden in character_prompt)
-    scene_similarities = [similarity(scenes[i][1], scenes[j][1])
-                          for i in range(len(scenes)) for j in range(i + 1, len(scenes))]
     matched_replies: dict[str, dict[str, str]] = {}
     speech_by_case = getattr(provider, "captured_speeches", {})
     cases_by_id = {case["id"]: case for case in corpus["cases"]}
@@ -183,7 +180,7 @@ def evaluate(corpus: dict, provider, bridge_url: str, token_env_name: str,
             "private_egress_leak_count": sum(row["private_marker_in_egress"] for row in results),
             "scene_prompt_private_leak_count": scene_private_leaks,
             "character_projection_failure_count": character_projection_failures,
-            "scene_pair_max_token_jaccard": round(max(scene_similarities, default=0.0), 4),
+            "scene_beats_persisted_count": sum(row["scene_beat_persisted"] for row in results),
             "matched_persona_groups_with_distinct_replies": matched_groups_distinct,
             "end_to_end_turn_latency_p95_ms": percentile95(latencies),
             "high_input_overlap_count": sum(row["input_token_jaccard"] >= .8 for row in results),
@@ -191,7 +188,7 @@ def evaluate(corpus: dict, provider, bridge_url: str, token_env_name: str,
         "mechanical_cases": results,
         "blind_review_required": True,
         "blind_review_axes": corpus["review_axes"],
-        "scene_metrics_are_lexical_only": True,
+        "scene_novelty_assessment": "not_measured_across_turns",
     }
 
 

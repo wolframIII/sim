@@ -93,8 +93,11 @@ try:
         assert report['metrics']['private_egress_leak_count'] == 0
         assert report['metrics']['scene_prompt_private_leak_count'] == 0
         assert report['metrics']['character_projection_failure_count'] == 0
+        assert report['metrics']['scene_beats_persisted_count'] == 8
         assert report['metrics']['matched_persona_groups_with_distinct_replies'] == 4
-        assert report['metrics']['scene_pair_max_token_jaccard'] < 1
+        assert report['scene_novelty_assessment'] == 'not_measured_across_turns'
+        assert 'scene_pair_max_token_jaccard' not in report['metrics']
+        assert all(row['privacy_projection_passed'] for row in report['mechanical_cases'])
         assert len(completions) == 16
         serialized = report_path.read_text(encoding='utf-8')
         for completion in completions:
@@ -103,7 +106,7 @@ try:
         for case in corpus['cases']:
             assert case['expected_memory_marker'] not in serialized
             assert case['forbidden_memory_marker'] not in serialized
-        print('PASS: eight matched cases, casual-boundary coverage, transient output handling, privacy aggregates, scene novelty and report sanitization')
+        print('PASS: eight matched cases, casual-boundary coverage, privacy aggregates, scene-beat persistence and report sanitization')
 finally:
     server.shutdown()
     server.server_close()
