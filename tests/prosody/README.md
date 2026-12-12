@@ -12,8 +12,21 @@ container; the host port is bound to loopback and the container network is
 internal to Podman.
 
 The test exercises the real Prosody stanza hooks and nbxmpp client against the
-Lua engine and deterministic provider. It checks a DM reply, a room reply, and
-that the room reply contains none of the synthetic private markers. The fixture
-uses in-memory state: SQLite persistence and replay remain covered by the
-offline suites. This smoke test is optional and is not part of GitHub Actions,
+Lua engine, deterministic provider, and Lua DBI SQLite adapter. It commits a DM
+to the typed SQLite outbox, verifies that the row is still pending, stops and
+restarts the Prosody process, then sends a new DM to drain the saved row. The
+client checks the recovered stanza's stable ID, receives the new DM and a room
+reply, and confirms that private markers do not enter room output. A final host
+SQLite read verifies the outbox rows and handoff flags persisted.
+
+The outbox flag records that Prosody accepted the stanza for routing; it does
+not mean the XMPP stream or a human acknowledged receipt. This test observes the
+client receive the messages separately and does not establish exactly-once
+delivery. The container uses its own SQLite database and an internal-only
+Podman network. The smoke remains optional and is not part of GitHub Actions,
 which runs without Podman or nbxmpp.
+
+`bash tests/prosody/verify-dbi-store.sh` checks that the Lua DBI store shares the
+typed Python store's schema and behavior for rollback, privacy projection,
+restart, stable IDs, and repeat delivery acknowledgment. It also requires the
+cached Prosody image and does not install or pull packages.

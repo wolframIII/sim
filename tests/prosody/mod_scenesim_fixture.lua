@@ -1,31 +1,45 @@
 -- Disposable end-to-end fixture module. Never enable on a shared Prosody host.
-package.path = package.path .. ';/scenesim-lib/?.lua'
+package.path = package.path .. ';/tmp/?.lua'
 local stanza = require('util.stanza')
 local Engine = require('typed.engine')
 local Provider = require('typed.fixture_provider')
+local Store = require('typed.sqlite_dbi_store')
 local XMPPIngress = require('typed.xmpp_ingress')
 
-local MemoryStore = {}
-MemoryStore.__index = MemoryStore
-function MemoryStore.new() return setmetatable({events={}, outbox={}}, MemoryStore) end
-function MemoryStore:load() return self.events end
-function MemoryStore:append(events)
-  for _, event in ipairs(events) do self.events[#self.events + 1] = event end
-end
-function MemoryStore:commit_turn(events, outbox)
-  for _, event in ipairs(events) do self.events[#self.events + 1] = event end
-  for _, row in ipairs(outbox) do self.outbox[#self.outbox + 1] = row end
-end
-
-local store = MemoryStore.new()
+local database = module:get_option_string('scenesim_db_path', '/var/lib/prosody/scenesim.sqlite3')
+local store = Store.open(database)
+module:log('info', 'SceneSim fixture store opened at %s for %s', database, module.host)
 local engine = Engine.new(store, Provider.new())
-engine:remember('mina', 'private_note', 'MINA_LOOPBACK_PRIVATE_MARKER')
-engine:remember('ren', 'private_note', 'REN_LOOPBACK_PRIVATE_MARKER')
 local ingress = XMPPIngress.new(engine)
 
 local function bare(jid)
   return type(jid) == 'string' and (jid:match('^([^/]+)') or jid) or nil
 end
+
+local function character_jid(character)
+  if character == 'mina' or character == 'ren' then
+    return character .. '@sim.invalid'
+  end
+  return nil
+end
+
+local function send_dm_row(row, full_jid)
+  local from = character_jid(row.character)
+  if row.channel ~= 'dm' or row.recipient ~= 'player' or not from then return false end
+  local ok = pcall(module.send, module, stanza.message({type='chat', to=full_jid,
+    from=from, id=row.delivery_id}):body(row.text))
+  if not ok then return false end
+  -- This acknowledges handoff to Prosody's router, not XMPP stream or human receipt.
+  store:acknowledge(row.delivery_id)
+  return true
+end
+
+local function dispatch_dm(full_jid)
+  for _, row in ipairs(store:pending()) do send_dm_row(row, full_jid) end
+end
+
+local defer_first_dm = module:get_option_boolean('scenesim_test_defer_first_dm', false)
+local deferred_once = engine.state.turn > 0
 
 local function handle_dm(event)
   local message = event and event.stanza
@@ -37,8 +51,11 @@ local function handle_dm(event)
     body=body, authenticated_bare_jid=sender,
   })
   if not accepted then return nil end
-  module:send(stanza.message({type='chat', to=attrs.from, from=attrs.to,
-    id='sim-' .. attrs.id}):body(reply))
+  if defer_first_dm and not deferred_once then
+    deferred_once = true
+    return true
+  end
+  dispatch_dm(attrs.from)
   return true
 end
 
@@ -58,10 +75,18 @@ local function handle_room(event)
   })
   if not accepted or not event.room
       or type(event.room.broadcast_message) ~= 'function' then return nil end
-  event.room:broadcast_message(stanza.message({type='groupchat',
-    id='sim-' .. attrs.id}):body(reply))
+  local expected = 'xmpp-room-mina-' .. attrs.id
+  for _, row in ipairs(store:pending()) do
+    if row.channel == 'room' and row.input_id == expected and row.recipient == 'room' then
+      event.room:broadcast_message(stanza.message({type='groupchat',
+        id=row.delivery_id}):body(row.text))
+      store:acknowledge(row.delivery_id)
+      break
+    end
+  end
   return true
 end
 
 module:hook('message/bare', handle_dm)
 module:hook('muc-occupant-groupchat', handle_room)
+module:hook('server-stopping', function () store:close() end)
