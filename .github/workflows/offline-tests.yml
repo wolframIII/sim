@@ -31,4 +31,5 @@ jobs:
           python3 tests/verify_playable_cli.py
           python3 tests/verify_provider_deadline.py
           python3 tests/verify_local_http_provider.py
+          python3 tests/verify_lua_http_provider.py
           python3 tests/verify_xmpp_fixture.py
