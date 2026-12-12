@@ -116,7 +116,7 @@ local cli_database = arg[2]
 if cli_database then
   local cli_store = Store.open(cli_database)
   local cli_events = cli_store:load()
-  assert(#cli_events == 9, 'expected typed events created by the playable CLI')
+  assert(#cli_events == 8, 'expected typed events created by the playable CLI')
   local mina_input_id, ren_input_id
   for _, event in ipairs(cli_events) do
     if event.kind == 'input' and event.channel == 'dm' then

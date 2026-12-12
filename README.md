@@ -1,6 +1,6 @@
 # SceneSim
 
-A local character-chat prototype with two adults, Mina and Ren, in a café. The Scene role sets the beat; the Character role replies. This fixture uses deterministic responses, not a live model.
+A local character-chat prototype with two adults, Mina and Ren, in a café. The Scene role sets the initial public beat; ordinary private turns reuse it while the addressed Character replies. This fixture uses deterministic responses by default, not a live model.
 
 From the project directory, with Lua 5.4 and Python 3:
 

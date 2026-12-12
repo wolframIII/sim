@@ -51,7 +51,7 @@ local rejected=Provider.new({
  end
 })
 local check=Engine.new(Store.open(path),rejected,adapter)
-local _,fallback=check:generate('mina',2,'Fixture input')
+local _,fallback=check:generate('mina',2,'Fixture input',nil,true)
 assert(fallback.text=='Fallback response' and roundtrips==1)
 print('verified one real SEM32 Scene-to-Character turn and durable duplicate suppression')
 -- Remove only the new disposable DB this invocation required to not pre-exist.

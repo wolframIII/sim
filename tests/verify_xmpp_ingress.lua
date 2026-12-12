@@ -37,8 +37,8 @@ local ren_dm = {
   body='REN_XMPP_DM_MARKER',
 }
 ok, reply = transport:receive(ren_dm)
-assert(ok and provider.calls[#provider.calls - 1].role == 'Scene')
-assert(provider.calls[#provider.calls].recipient == 'ren')
+assert(ok and provider.calls[#provider.calls].recipient == 'ren'
+  and provider.calls[#provider.calls].role == 'Character')
 assert(provider.payloads[#provider.payloads].request.current_dm == 'REN_XMPP_DM_MARKER')
 assert(provider.payloads[#provider.payloads].request.known.private_note == 'REN_XMPP_PRIVATE_FACT')
 

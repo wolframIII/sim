@@ -97,10 +97,14 @@ try:
         assert match
         db_path = Path(match.group(1))
 
-    assert len(prompts) == 10, len(prompts)
+    assert len(prompts) == 6, len(prompts)
     scene_prompts = [p for p in prompts if 'Write the next public café beat' in p]
     character_prompts = [p for p in prompts if 'You are Mina (' in p or 'You are Ren (' in p]
-    assert len(scene_prompts) == len(character_prompts) == 5
+    assert len(scene_prompts) == 1 and len(character_prompts) == 5
+    roles = ['Scene' if 'Write the next public café beat' in p else
+             ('Character:mina' if 'You are Mina (' in p else 'Character:ren') for p in prompts]
+    assert roles == ['Scene', 'Character:mina', 'Character:ren', 'Character:ren',
+                     'Character:mina', 'Character:mina'], roles
     for prompt in scene_prompts:
         for marker in ('coffee on Saturday', 'art gallery opening', 'live jazz', 'weekend hike', 'garden walk', 'Would you like to'):
             assert marker not in prompt
@@ -116,6 +120,7 @@ try:
         room = db.execute("SELECT text FROM outbox WHERE channel='room'").fetchall()
     invitations = [e for e in events if e[0] == 'invitation']
     decisions = [e for e in events if e[0] == 'invitation_decision']
+    assert sum(e[0] == 'scene_beat' for e in events) == 1
     assert [row[4] for row in invitations] == ['open'] * 5
     assert [(row[1], row[4]) for row in decisions] == [('mina', 'accepted'), ('ren', 'declined')]
     assert room == [('mina is listening in the café.',)]

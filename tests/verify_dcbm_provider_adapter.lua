@@ -90,14 +90,12 @@ assert(not calls[2].input:find('REN_PRIVATE_COAST_MARKER', 1, true))
 ok, reply = engine:ingress({id='ren-dm', channel='dm', sender='player',
   character='ren', text='REN_CURRENT_DM_MARKER'})
 assert(ok and reply == 'Ren nods. Tell me more.')
-assert(#calls == 4 and fake.max_concurrency == 1)
+assert(#calls == 3 and fake.max_concurrency == 1)
 assert(engine.queue:is_empty())
-assert(calls[3].input:find('Write the next public café beat', 1, true))
-assert(not calls[3].input:find('REN_CURRENT_DM_MARKER', 1, true))
-assert(calls[4].input:find('You are Ren (', 1, true))
-assert(calls[4].input:find('REN_CURRENT_DM_MARKER', 1, true))
-assert(calls[4].input:find('REN_PRIVATE_COAST_MARKER', 1, true))
-assert(not calls[4].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
+assert(calls[3].input:find('You are Ren (', 1, true))
+assert(calls[3].input:find('REN_CURRENT_DM_MARKER', 1, true))
+assert(calls[3].input:find('REN_PRIVATE_COAST_MARKER', 1, true))
+assert(not calls[3].input:find('MINA_PRIVATE_CAREER_MARKER', 1, true))
 
 local turn_before_echo = engine.state.turn
 local trust_before_echo = engine.state.relationships.ren.mina.trust
@@ -119,8 +117,7 @@ ok, reply = engine:ingress({id='fallback-dm', channel='dm', sender='player',
 assert(ok and reply == 'I am listening. Tell me a little more.')
 assert(engine.state.turn == turn_before + 1)
 assert(engine.state.relationships.mina.ren.trust == mina_trust)
-assert(#calls == 8 and calls[7].input:find('Write the next public café beat', 1, true)
-  and calls[8].input:find('You are Mina (', 1, true))
+assert(#calls == 5 and calls[5].input:find('You are Mina (', 1, true))
 assert(engine.queue:is_empty(), 'provider failure must release the serial slot')
 
 local adapter_complete = engine.provider.complete
@@ -135,10 +132,9 @@ local recovery_call_count = #calls
 ok, reply = engine:ingress({id='post-throw-dm', channel='dm', sender='player',
   character='ren', text='A follow-up after the provider crash'})
 assert(ok and reply == 'Ren nods. Tell me more.')
-assert(#calls == recovery_call_count + 2,
-  'provider did not resume Scene then Character calls after the thrown error')
-assert(calls[recovery_call_count + 1].input:find('Write the next public café beat', 1, true))
-assert(calls[recovery_call_count + 2].input:find('You are Ren (', 1, true))
+assert(#calls == recovery_call_count + 1,
+  'provider did not resume Character calls after the thrown error')
+assert(calls[recovery_call_count + 1].input:find('You are Ren (', 1, true))
 assert(engine.state.turn == turn_before + 3)
 assert(engine.queue:is_empty(), 'recovered provider turn must release the serial slot')
 

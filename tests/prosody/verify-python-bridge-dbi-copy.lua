@@ -6,7 +6,7 @@ local Engine = require('typed.engine')
 local path = assert(arg[1], 'provide the DBI-created SQLite copy')
 local store = Store.open(path)
 local events = store:load()
-assert(#events == 12, 'Python bridge did not read all DBI-created typed events')
+assert(#events == 10, 'Python bridge did not read all DBI-created typed events')
 
 local engine = Engine.new(store)
 assert(engine.state.turn == 4)
@@ -60,7 +60,7 @@ local rollback_ok = pcall(store.commit_turn, store,
   {{input_id='PY_BRIDGE_ROLLBACK_PROBE',channel='dm',recipient='player',
     text='must roll back',character='ren'}})
 assert(not rollback_ok, 'Python bridge injected transaction failure should be returned')
-assert(#store:load() == 12 and #store:outbox() == 4,
+assert(#store:load() == 10 and #store:outbox() == 4,
   'Python bridge rollback left a partial event or outbox row')
 
 local accepted, reply = engine:ingress({id='PY_BRIDGE_COPY_TURN', channel='dm',

@@ -32,10 +32,10 @@ restored_outbox = rows(
     "SELECT input_id,channel,recipient,text,character,delivery_id,acknowledged "
     "FROM outbox ORDER BY seq",
 )
-assert len(source_events) == 9 and len(source_outbox) == 3
+assert len(source_events) == 8 and len(source_outbox) == 3
 assert restored_events[:len(source_events)] == source_events
 assert restored_outbox[:len(source_outbox)] == source_outbox
-assert len(restored_events) == 12 and len(restored_outbox) == 4
+assert len(restored_events) == 10 and len(restored_outbox) == 4
 assert restored_outbox[-1][0:3] == ("DBI_CLI_COPY_TURN", "dm", "player")
 assert restored_outbox[-1][4] == "mina"
 assert restored_outbox[-1][5] == "DBI_CLI_COPY_TURN:dm:player"
