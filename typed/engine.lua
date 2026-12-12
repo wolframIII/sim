@@ -55,7 +55,8 @@ function Engine:validate_proposal(role, proposal, turn, character, request)
     if proposal.action ~= nil then
       assert(request.invitation and type(proposal.action)=='table' and proposal.action.kind=='invitation_decision' and
         proposal.action.invitation_id==request.invitation.id and
-        (proposal.action.status=='accepted' or proposal.action.status=='declined'),'invalid character action')
+        (proposal.action.status=='accepted' or proposal.action.status=='declined' or proposal.action.status=='open'),
+        'invalid character action')
     end
   else error('invalid role') end
   assert(not proposal.text:find('[\t\r\n]'),'proposal contains forbidden delimiter')
@@ -127,8 +128,9 @@ function Engine:ingress(input)
   local scene_proposal,speech
   local invitation
   if input.intent=='invite' then
-    assert(input.channel=='dm' and type(input.activity)=='string' and #input.activity>0 and #input.activity<=120,'invalid invitation')
-    invitation={id=input.id..':invitation',activity=input.activity,status='pending'}
+    assert(input.channel=='dm' and type(input.activity)=='string' and #input.activity>0 and #input.activity<=120
+      and not input.activity:find('[\t\r\n]'),'invalid invitation')
+    invitation={id=input.id..':invitation',activity=input.activity,status='open'}
   else assert(input.intent==nil,'invalid input intent') end
   if input.channel=='dm' then scene_proposal,speech=self:generate(character,turn,input.text,invitation) end
   local event={kind='input',turn=turn,character=character,text=input.text,input_id=input.id,channel=input.channel,sender=input.sender}
@@ -139,8 +141,10 @@ function Engine:ingress(input)
     local speech_event={kind='speech',turn=turn,character=character,text=speech.text}
     events[#events+1]=scene_event; events[#events+1]=speech_event; reply=speech.text
     if invitation then
-      events[#events+1]={kind='invitation',turn=turn,character=character,text=invitation.activity,fact=invitation.id,fact_value='pending'}
-      if speech.action then events[#events+1]={kind='invitation_decision',turn=turn,character=character,fact=invitation.id,fact_value=speech.action.status} end
+      events[#events+1]={kind='invitation',turn=turn,character=character,text=invitation.activity,fact=invitation.id,fact_value='open'}
+      if speech.action and speech.action.status~='open' then
+        events[#events+1]={kind='invitation_decision',turn=turn,character=character,fact=invitation.id,fact_value=speech.action.status}
+      end
     end
   else
     reply=character..' is listening in the café.'
