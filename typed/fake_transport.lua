@@ -1,6 +1,9 @@
 local Fake={}; Fake.__index=Fake
-function Fake.new(engine) return setmetatable({engine=engine},Fake) end
-function Fake:receive(input) return self.engine:ingress(input) end
+local XMPPIngress=require('typed.xmpp_ingress')
+function Fake.new(engine, routes)
+  return setmetatable({engine=engine,ingress=XMPPIngress.new(engine,routes)},Fake)
+end
+function Fake:receive(stanza) return self.ingress:receive(stanza) end
 function Fake:deliver_pending()
   local pending=self.engine.store:pending(); local sent=0
   for _,row in ipairs(pending) do
