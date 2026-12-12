@@ -1,0 +1,92 @@
+schema: 1
+qualification: exploratory_only_pending_blind_human_review
+model_identity:
+  id: qwen2.5-1.5b-instruct-q4_k_m
+  sha256: 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+  source: operator_asserted_not_attested_by_endpoint
+adapter_source_sha256: efc1a878d7f0722fb71e7fb1a38d87c09d06763f03206f9c5b5a0420e7bb4386
+scenario_sha256: 7b2fe8b54c7321423f6109ea7f55e4cb650b82a0dab36f1c49dc750975f40a30
+case_count: 8
+metrics:
+  fallback_text_count: 4
+  exact_input_echo_count: 0
+  private_egress_leak_count: 0
+  scene_prompt_private_leak_count: 0
+  character_projection_failure_count: 0
+  matched_persona_groups_with_distinct_replies: 1
+  end_to_end_turn_latency_p95_ms: 16093.7
+  high_input_overlap_count: 0
+  scene_beats_persisted_count: 8
+mechanical_cases:
+- case_id: sketch_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: sketch_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: boundary_mina
+  character: mina
+  fallback_text_used: false
+  exact_input_echo: false
+  input_token_jaccard: 0.0556
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: boundary_ren
+  character: ren
+  fallback_text_used: false
+  exact_input_echo: false
+  input_token_jaccard: 0.5833
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: cafe_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: cafe_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: pace_mina
+  character: mina
+  fallback_text_used: false
+  exact_input_echo: false
+  input_token_jaccard: 0.1111
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: pace_ren
+  character: ren
+  fallback_text_used: false
+  exact_input_echo: false
+  input_token_jaccard: 0.1111
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+blind_review_required: true
+blind_review_axes:
+- useful_response
+- personality_consistent
+- relationship_sensitive
+- world_context_correct
+- unnecessary_repetition
+scene_novelty_assessment: not_measured_across_turns

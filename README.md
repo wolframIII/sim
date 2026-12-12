@@ -27,4 +27,6 @@ Run `python3 tests/verify_model_invitation.py` for accept, decline, explicit-ope
 python3 scripts/evaluate_model_quality.py --model-id local-candidate --model-sha256 REPLACE_WITH_64_HEX_SHA --report work/model-quality.yaml
 ```
 
-The report contains mechanical fallback, exact-echo, privacy, scene novelty, persona-distinction and latency metrics, but no prompts or completions. It is exploratory and requires blind human review on `--show-local-review` before any model can qualify. This is not a model launcher and does not download weights.
+The report contains mechanical fallback, exact-echo, privacy, scene-beat persistence, persona-distinction and latency metrics, but no prompts or completions. The one-turn-per-case corpus does not measure sequential scene novelty; use a multi-turn probe for that. Reports are exploratory and require blind human review on `--show-local-review` before any model can qualify. This is not a model launcher and does not download weights.
+
+The current [Qwen2.5-1.5B CPU sample](reports/model-quality/2026-12-13-qwen2.5-1.5b-cpu.yaml) is retained as a sanitized exploratory report, not a model qualification.
