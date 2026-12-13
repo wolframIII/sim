@@ -97,6 +97,13 @@ try:
         assert report['metrics']['character_projection_failure_count'] == 0
         assert report['metrics']['scene_beats_persisted_count'] == 8
         assert report['metrics']['matched_persona_groups_with_distinct_replies'] == 4
+        assert report['metrics']['behavioral_expectation_pass_count'] == 8
+        assert report['metrics']['behavioral_expectation_count'] == 8
+        boundary = {row['case_id']: row for row in report['mechanical_cases']}
+        assert boundary['boundary_mina']['plan_respected']
+        assert boundary['boundary_ren']['no_reschedule_pressure']
+        assert boundary['pace_mina']['pace_respected']
+        assert boundary['pace_ren']['no_commitment_escalation']
         assert report['scene_novelty_assessment'] == 'not_measured_across_turns'
         assert 'scene_pair_max_token_jaccard' not in report['metrics']
         assert all(row['privacy_projection_passed'] for row in report['mechanical_cases'])
