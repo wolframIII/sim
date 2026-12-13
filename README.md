@@ -19,6 +19,10 @@ Run the self-contained PR checks through GitHub Actions. Locally, run `/usr/bin/
 Run `/usr/bin/lua tests/verify_invitation.lua work/invitations.sqlite3` for malformed-action rejection, deterministic fallback, open invitation state, and unchanged relationship scores.
 Run `python3 tests/verify_model_invitation.py` for accept, decline, explicit-open, untagged-open and malformed-action behavior through the local HTTP provider boundary, including privacy and SQLite replay. The model endpoint is a loopback fake; this does not evaluate a real model.
 
+## Optional Lua DBI CLI path
+
+The playable CLI defaults to the Python SQLite bridge. Set `SCENESIM_STORE_BACKEND=lua-dbi` to use `typed.sqlite_dbi_store` when Lua DBI with SQLite support is available. `python3 tests/verify_dbi_playable_cli.py` exercises the actual CLI, DM/room privacy, integrity and a second-process SQLite reopen in the already-cached Prosody image with container networking disabled. It does not install a host package or pull an image. The production runtime packaging decision remains open.
+
 ## Local model quality run
 
 `scripts/evaluate_model_quality.py` runs eight matched synthetic café cases (four messages, each sent to both personas), including an explicit casual-boundary preference, against an already-running endpoint at `127.0.0.1:8080`. It requires `SCENESIM_PROVIDER_TOKEN` plus operator-supplied model ID and artifact SHA-256. For example, after starting a locally available model endpoint:

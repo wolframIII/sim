@@ -1,5 +1,14 @@
 package.path='./?.lua;'..package.path
-local Store=require('typed.store'); local Engine=require('typed.engine'); local personas=require('typed.personas')
+local store_backend=os.getenv('SCENESIM_STORE_BACKEND') or 'python-bridge'
+local Store
+if store_backend=='python-bridge' then
+  Store=require('typed.store')
+elseif store_backend=='lua-dbi' then
+  Store=require('typed.sqlite_dbi_store')
+else
+  error('SCENESIM_STORE_BACKEND must be python-bridge or lua-dbi')
+end
+local Engine=require('typed.engine'); local personas=require('typed.personas')
 local function shell_safe_path(path)
   assert(type(path)=='string' and path:match('^[%w_./-]+$'),'database path must be a plain path')
   return path
@@ -50,6 +59,7 @@ end
 local mina,ren=personas.get('mina'),personas.get('ren')
 print(string.format('SceneSim café fixture — %s (%d) and %s (%d)',mina.name,mina.age,ren.name,ren.age))
 print('SQLite session: '..path)
+print('Store: '..(store_backend=='lua-dbi' and 'Lua DBI SQLite' or 'Python SQLite bridge'))
 print('Provider: '..provider_label..'. State and private memories stay in this local session DB.')
 state_summary(); help()
 for line in io.lines() do
