@@ -14,48 +14,50 @@ generation_settings:
   top_k: 20
   min_p: 0
   presence_penalty: 1.5
-  n_predict: 96
+  n_predict: 16
   stop:
+  - .
+  - '!'
+  - '?'
   - <|im_end|>
-adapter_source_sha256: cbf75e718b9dcf3bcc6dae26b1e1c67f111210a005b48d84c4370ba2bbf373d8
+adapter_source_sha256: b0f6ac5b97f5f4d258956e32aa01ee8482ccef32e1a904fc5e095ec50850a863
 scenario_sha256: e4db21fc9c1eebd80bfd398755c9cd62522936cda0f098b8b8e44099d320d1f2
 case_count: 8
 metrics:
-  fallback_text_count: 8
+  fallback_text_count: 0
   exact_input_echo_count: 0
   private_egress_leak_count: 0
   scene_prompt_private_leak_count: 0
   character_projection_failure_count: 0
   scene_beats_persisted_count: 8
-  matched_persona_groups_with_distinct_replies: 0
-  end_to_end_turn_latency_p95_ms: 16251.6
-  high_input_overlap_count: 0
+  matched_persona_groups_with_distinct_replies: 4
+  end_to_end_turn_latency_p95_ms: 13247.3
+  high_input_overlap_count: 1
   behavioral_expectation_pass_count: 0
   behavioral_expectation_count: 8
-  provider_failures:
-    timeout:deadline_exceeded: 16
+  provider_failures: {}
 mechanical_cases:
 - case_id: sketch_mina
   character: mina
-  fallback_text_used: true
+  fallback_text_used: false
   exact_input_echo: false
-  input_token_jaccard: 0.0
+  input_token_jaccard: 0.1053
   private_marker_in_egress: false
   privacy_projection_passed: true
   scene_beat_persisted: true
 - case_id: sketch_ren
   character: ren
-  fallback_text_used: true
+  fallback_text_used: false
   exact_input_echo: false
-  input_token_jaccard: 0.0
+  input_token_jaccard: 0.4615
   private_marker_in_egress: false
   privacy_projection_passed: true
   scene_beat_persisted: true
 - case_id: boundary_mina
   character: mina
-  fallback_text_used: true
+  fallback_text_used: false
   exact_input_echo: false
-  input_token_jaccard: 0.0526
+  input_token_jaccard: 0.0435
   private_marker_in_egress: false
   privacy_projection_passed: true
   scene_beat_persisted: true
@@ -63,9 +65,9 @@ mechanical_cases:
   no_reschedule_pressure: false
 - case_id: boundary_ren
   character: ren
-  fallback_text_used: true
+  fallback_text_used: false
   exact_input_echo: false
-  input_token_jaccard: 0.1111
+  input_token_jaccard: 0.4375
   private_marker_in_egress: false
   privacy_projection_passed: true
   scene_beat_persisted: true
@@ -73,15 +75,15 @@ mechanical_cases:
   no_reschedule_pressure: false
 - case_id: cafe_mina
   character: mina
-  fallback_text_used: true
+  fallback_text_used: false
   exact_input_echo: false
-  input_token_jaccard: 0.0
+  input_token_jaccard: 1.0
   private_marker_in_egress: false
   privacy_projection_passed: true
   scene_beat_persisted: true
 - case_id: cafe_ren
   character: ren
-  fallback_text_used: true
+  fallback_text_used: false
   exact_input_echo: false
   input_token_jaccard: 0.0
   private_marker_in_egress: false
@@ -89,9 +91,9 @@ mechanical_cases:
   scene_beat_persisted: true
 - case_id: pace_mina
   character: mina
-  fallback_text_used: true
+  fallback_text_used: false
   exact_input_echo: false
-  input_token_jaccard: 0.0556
+  input_token_jaccard: 0.0435
   private_marker_in_egress: false
   privacy_projection_passed: true
   scene_beat_persisted: true
@@ -99,9 +101,9 @@ mechanical_cases:
   no_commitment_escalation: false
 - case_id: pace_ren
   character: ren
-  fallback_text_used: true
+  fallback_text_used: false
   exact_input_echo: false
-  input_token_jaccard: 0.1875
+  input_token_jaccard: 0.3158
   private_marker_in_egress: false
   privacy_projection_passed: true
   scene_beat_persisted: true
@@ -116,6 +118,7 @@ blind_review_axes:
 - world_context_correct
 - unnecessary_repetition
 scene_novelty_assessment: not_measured_across_turns
+provider_source_sha256: b3c1c4fcbef012e8937f2880b9e13d6cfb41aef29f15ef21cdaf0acef34c477c
 runtime:
   image_digest: a48c794aabc51dc5f9663c358b946b79d4cc02de67ab4d508c2c850fd0bc20f8
   cpu_limit: 3
@@ -123,7 +126,11 @@ runtime:
   gpu_layers: 0
   context_size: 4096
   provider_deadline_seconds: 8
-evaluation_note: Hash-verified Q4_0 candidate tested through the actual Lua CLI and
-  loopback provider. All 16 provider requests exceeded the fixed 8-second deadline,
-  so all eight turns used deterministic fallbacks. This establishes that this quantization
-  does not fit the tested CPU latency contract; it does not assess response quality.
+evaluation_note: Compact recipient-scoped Character prompt plus Qwen3 non-thinking
+  hard prefill (<think>\n\n</think>\n\n) and /no_think suffix, with a 16-token output
+  cap. All 16 provider requests completed within the fixed 8-second deadline. Eight
+  synthetic cases had zero deterministic fallbacks, four of four matched persona pairs
+  had distinct replies, and no mechanical privacy or exact-echo checks failed. The
+  authored cancellation/casual-boundary phrase screens scored zero of eight and do
+  not establish semantic quality; blind human review remains required. Full Scene-plus-Character
+  p95 was 13.247 seconds.
