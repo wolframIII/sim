@@ -123,6 +123,10 @@ function Adapter:complete(role, request)
   end
   -- Role, version, turn and recipient are trusted Lua context, not model-authored tags.
   local text = response:match('^%s*(.-)%s*$')
+  -- Qwen3 may emit an empty reasoning delimiter pair in non-thinking mode.
+  -- Strip only the empty wrapper; any non-empty reasoning markup remains invalid.
+  local without_empty_think = text:match('^<think>%s*</think>%s*(.-)%s*$')
+  if without_empty_think ~= nil then text = without_empty_think end
   local maximum = role == 'Scene' and 300 or 500
   if #text == 0 or #text > maximum or text:find('[\r\n\t%z<>]')
       or text:find('Never copy this instruction', 1, true)

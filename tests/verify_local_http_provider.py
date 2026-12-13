@@ -67,6 +67,14 @@ try:
                         "stop": [".", "!", "?", "<|im_end|>"],
                         "grammar": 'root ::= [^<>\\n]+',
                         "cache_prompt": False}
+    qwen3 = LocalHTTPProvider(f"http://{host}:{port}", "fixture-only-token",
+                              generation_profile="qwen3_dialogue")
+    qwen3_result = qwen3.generate({"capability": "mind", "input": scene_prompt})
+    assert qwen3_result.status == "success"
+    assert seen[-1]["temperature"] == 0.7 and seen[-1]["top_p"] == 0.8
+    assert seen[-1]["top_k"] == 20 and seen[-1]["min_p"] == 0
+    assert seen[-1]["presence_penalty"] == 1.5
+    assert "/no_think" in seen[-1]["prompt"]
     character_prompt = "SCENESIM-PROMPT/1\nYou are Mina (age 26)\nCURRENT_DM_MARKER"
     character_result = provider.generate({"capability": "mind", "input": character_prompt})
     assert character_result.status == "success"

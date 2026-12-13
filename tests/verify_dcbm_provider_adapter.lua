@@ -61,6 +61,16 @@ for _, malformed in ipairs({
   local rejected_completion = adapter:complete('Scene', {version=1, turn=1, scene='cafe'})
   assert(rejected_completion.ok == false and rejected_completion.code == 'invalid_response')
 end
+local qwen3_request={version=1,turn=7,recipient='mina',
+  persona={name='Mina',age=26,style='observant'},mood='relaxed',known={},
+  current_dm='What detail took the longest?',scene_beat='Rain taps softly.'}
+fake.response_override='<think>\n\n</think>\n\nThe ink wash took the longest to dry.'
+local qwen3_completion=adapter:complete('Character',qwen3_request)
+assert(qwen3_completion.ok and qwen3_completion.proposal.text=='The ink wash took the longest to dry.')
+fake.response_override='<think>private reasoning</think>\nThe ink wash took the longest to dry.'
+local nonempty_reasoning=adapter:complete('Character',qwen3_request)
+assert(not nonempty_reasoning.ok and nonempty_reasoning.code=='invalid_response',
+  'non-empty reasoning markup must remain rejected')
 fake.response_override = nil
 calls = {}
 engine:remember('mina', 'private_note', 'MINA_PRIVATE_CAREER_MARKER')

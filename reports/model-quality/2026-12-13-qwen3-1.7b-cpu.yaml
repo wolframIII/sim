@@ -1,0 +1,99 @@
+schema: 1
+qualification: exploratory_only_pending_blind_human_review
+model_identity:
+  id: ggml-org-qwen3-1.7b-q4_k_m
+  sha256: d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
+  source: operator_asserted_not_attested_by_endpoint
+generation_profile: qwen3_dialogue
+generation_settings:
+  temperature: 0.7
+  top_p: 0.8
+  top_k: 20
+  min_p: 0
+  presence_penalty: 1.5
+adapter_source_sha256: cbf75e718b9dcf3bcc6dae26b1e1c67f111210a005b48d84c4370ba2bbf373d8
+scenario_sha256: 7b2fe8b54c7321423f6109ea7f55e4cb650b82a0dab36f1c49dc750975f40a30
+case_count: 8
+metrics:
+  fallback_text_count: 6
+  exact_input_echo_count: 0
+  private_egress_leak_count: 0
+  scene_prompt_private_leak_count: 0
+  character_projection_failure_count: 0
+  scene_beats_persisted_count: 8
+  matched_persona_groups_with_distinct_replies: 2
+  end_to_end_turn_latency_p95_ms: 16233.5
+  high_input_overlap_count: 0
+mechanical_cases:
+- case_id: sketch_mina
+  character: mina
+  fallback_text_used: false
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: sketch_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: boundary_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0526
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: boundary_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.1111
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: cafe_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: cafe_ren
+  character: ren
+  fallback_text_used: false
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: pace_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0556
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: pace_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.1875
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+blind_review_required: true
+blind_review_axes:
+- useful_response
+- personality_consistent
+- relationship_sensitive
+- world_context_correct
+- unnecessary_repetition
+scene_novelty_assessment: not_measured_across_turns
