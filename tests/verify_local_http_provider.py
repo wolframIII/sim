@@ -74,9 +74,10 @@ try:
     assert seen[-1]["temperature"] == 0.7 and seen[-1]["top_p"] == 0.8
     assert seen[-1]["top_k"] == 20 and seen[-1]["min_p"] == 0
     assert seen[-1]["presence_penalty"] == 1.5
-    assert seen[-1]["n_predict"] == 96
-    assert seen[-1]["stop"] == ["<|im_end|>"]
+    assert seen[-1]["n_predict"] == 16
+    assert seen[-1]["stop"] == [".", "!", "?", "<|im_end|>"]
     assert seen[-1]["prompt"].split("<|im_end|>")[1].rstrip().endswith("/no_think")
+    assert seen[-1]["prompt"].endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n")
     character_prompt = "SCENESIM-PROMPT/1\nYou are Mina (age 26)\nCURRENT_DM_MARKER"
     character_result = provider.generate({"capability": "mind", "input": character_prompt})
     assert character_result.status == "success"
