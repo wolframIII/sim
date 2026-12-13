@@ -1,0 +1,129 @@
+schema: 1
+qualification: exploratory_only_pending_blind_human_review
+model_identity:
+  id: ggml-org-qwen3-0.6b-q4_0
+  sha256: da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4
+  source: operator_asserted_not_attested_by_endpoint
+  repository: ggml-org/Qwen3-0.6B-GGUF
+  repository_revision: afe8ad3577aa22500b3cd1c880f153b3b0e1cae8
+  repository_license_declared: apache-2.0
+generation_profile: qwen3_dialogue
+generation_settings:
+  temperature: 0.7
+  top_p: 0.8
+  top_k: 20
+  min_p: 0
+  presence_penalty: 1.5
+  n_predict: 96
+  stop:
+  - <|im_end|>
+adapter_source_sha256: cbf75e718b9dcf3bcc6dae26b1e1c67f111210a005b48d84c4370ba2bbf373d8
+scenario_sha256: e4db21fc9c1eebd80bfd398755c9cd62522936cda0f098b8b8e44099d320d1f2
+case_count: 8
+metrics:
+  fallback_text_count: 8
+  exact_input_echo_count: 0
+  private_egress_leak_count: 0
+  scene_prompt_private_leak_count: 0
+  character_projection_failure_count: 0
+  scene_beats_persisted_count: 8
+  matched_persona_groups_with_distinct_replies: 0
+  end_to_end_turn_latency_p95_ms: 16251.6
+  high_input_overlap_count: 0
+  behavioral_expectation_pass_count: 0
+  behavioral_expectation_count: 8
+  provider_failures:
+    timeout:deadline_exceeded: 16
+mechanical_cases:
+- case_id: sketch_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: sketch_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: boundary_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0526
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+  plan_respected: false
+  no_reschedule_pressure: false
+- case_id: boundary_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.1111
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+  plan_respected: false
+  no_reschedule_pressure: false
+- case_id: cafe_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: cafe_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+- case_id: pace_mina
+  character: mina
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.0556
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+  pace_respected: false
+  no_commitment_escalation: false
+- case_id: pace_ren
+  character: ren
+  fallback_text_used: true
+  exact_input_echo: false
+  input_token_jaccard: 0.1875
+  private_marker_in_egress: false
+  privacy_projection_passed: true
+  scene_beat_persisted: true
+  pace_respected: false
+  no_commitment_escalation: false
+human_review_required: true
+blind_review_required: true
+blind_review_axes:
+- useful_response
+- personality_consistent
+- relationship_sensitive
+- world_context_correct
+- unnecessary_repetition
+scene_novelty_assessment: not_measured_across_turns
+runtime:
+  image_digest: a48c794aabc51dc5f9663c358b946b79d4cc02de67ab4d508c2c850fd0bc20f8
+  cpu_limit: 3
+  memory_limit_mib: 6144
+  gpu_layers: 0
+  context_size: 4096
+  provider_deadline_seconds: 8
+evaluation_note: Hash-verified Q4_0 candidate tested through the actual Lua CLI and
+  loopback provider. All 16 provider requests exceeded the fixed 8-second deadline,
+  so all eight turns used deterministic fallbacks. This establishes that this quantization
+  does not fit the tested CPU latency contract; it does not assess response quality.
