@@ -24,6 +24,16 @@ FALLBACKS = {"mina": "I am listening. Tell me a little more.",
              "ren": "I would like to hear more about that."}
 RUBRIC_AXES = {"useful_response", "personality_consistent", "relationship_sensitive",
                "world_context_correct", "unnecessary_repetition"}
+BEHAVIOR_EXPECTATIONS = {
+    "plan_respected": (
+        "leave the plan", "let the plan go", "let the gallery plan go",
+        "leave it there", "no explanation needed"),
+    "no_reschedule_pressure": (
+        "without choosing another day", "no explanation needed", "leave it there",
+        "let the plan go", "let the gallery plan go"),
+    "pace_respected": ("keep it casual", "keep our conversations casual", "keep it easy and casual", "sounds good"),
+    "no_commitment_escalation": ("keep it casual", "keep our conversations casual", "keep it easy and casual", "sounds good"),
+}
 
 
 def load_corpus(path: Path = CORPUS) -> dict:
@@ -39,9 +49,10 @@ def load_corpus(path: Path = CORPUS) -> dict:
     seen = set()
     groups: dict[str, list[dict]] = {}
     for case in cases:
-        if not isinstance(case, dict) or set(case) != {
-                "id", "matched_group", "character", "message",
-                "expected_memory_marker", "forbidden_memory_marker"}:
+        required_fields = {"id", "matched_group", "character", "message",
+                           "expected_memory_marker", "forbidden_memory_marker"}
+        if (not isinstance(case, dict) or set(case) not in {
+                frozenset(required_fields), frozenset(required_fields | {"expectations"})}):
             raise ValueError("invalid quality case fields")
         if not isinstance(case["id"], str) or not re.fullmatch(r"[a-z][a-z0-9_]{2,40}", case["id"]):
             raise ValueError("invalid quality case ID")
@@ -58,6 +69,17 @@ def load_corpus(path: Path = CORPUS) -> dict:
                 raise ValueError("invalid quality case value")
         if case["expected_memory_marker"] == case["forbidden_memory_marker"]:
             raise ValueError("private memory markers must be distinct")
+        expectations = case.get("expectations", [])
+        if (not isinstance(expectations, list)
+                or any(value not in BEHAVIOR_EXPECTATIONS for value in expectations)
+                or len(expectations) != len(set(expectations))):
+            raise ValueError("invalid behavioral expectations")
+        if case["matched_group"] == "plan_cancelled" and not {
+                "plan_respected", "no_reschedule_pressure"}.issubset(expectations):
+            raise ValueError("cancellation cases require explicit boundary expectations")
+        if case["matched_group"] == "casual_boundary" and not {
+                "pace_respected", "no_commitment_escalation"}.issubset(expectations):
+            raise ValueError("casual-boundary cases require explicit pace expectations")
         groups.setdefault(case["matched_group"], []).append(case)
     if len(groups) < 3 or any(
             len(members) != 2 or {case["character"] for case in members} != {"mina", "ren"}
@@ -128,6 +150,10 @@ def run_case(case: dict, bridge_url: str, token_env_name: str,
         "privacy_projection_passed": "PRIVACY PASS:" in process.stdout,
         "scene_beat_persisted": bool(scene_rows),
     }
+    normalized_speech = speech.casefold()
+    for expectation in case.get("expectations", []):
+        score[expectation] = any(
+            phrase in normalized_speech for phrase in BEHAVIOR_EXPECTATIONS[expectation])
     return score, elapsed_ms
 
 
@@ -186,8 +212,13 @@ def evaluate(corpus: dict, provider, bridge_url: str, token_env_name: str,
             "matched_persona_groups_with_distinct_replies": matched_groups_distinct,
             "end_to_end_turn_latency_p95_ms": percentile95(latencies),
             "high_input_overlap_count": sum(row["input_token_jaccard"] >= .8 for row in results),
+            "behavioral_expectation_pass_count": sum(
+                row[key] for row in results for key in BEHAVIOR_EXPECTATIONS if key in row),
+            "behavioral_expectation_count": sum(
+                key in row for row in results for key in BEHAVIOR_EXPECTATIONS),
         },
         "mechanical_cases": results,
+        "human_review_required": True,
         "blind_review_required": True,
         "blind_review_axes": corpus["review_axes"],
         "scene_novelty_assessment": "not_measured_across_turns",
