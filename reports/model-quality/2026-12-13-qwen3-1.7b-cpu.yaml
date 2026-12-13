@@ -11,6 +11,9 @@ generation_settings:
   top_k: 20
   min_p: 0
   presence_penalty: 1.5
+  n_predict: 96
+  stop:
+  - <|im_end|>
 adapter_source_sha256: cbf75e718b9dcf3bcc6dae26b1e1c67f111210a005b48d84c4370ba2bbf373d8
 scenario_sha256: e4db21fc9c1eebd80bfd398755c9cd62522936cda0f098b8b8e44099d320d1f2
 case_count: 8
@@ -22,10 +25,12 @@ metrics:
   character_projection_failure_count: 0
   scene_beats_persisted_count: 8
   matched_persona_groups_with_distinct_replies: 0
-  end_to_end_turn_latency_p95_ms: 16241.6
+  end_to_end_turn_latency_p95_ms: 16238.0
   high_input_overlap_count: 0
   behavioral_expectation_pass_count: 0
   behavioral_expectation_count: 8
+  provider_failures:
+    timeout:deadline_exceeded: 16
 mechanical_cases:
 - case_id: sketch_mina
   character: mina
@@ -108,6 +113,9 @@ blind_review_axes:
 - world_context_correct
 - unnecessary_repetition
 scene_novelty_assessment: not_measured_across_turns
-evaluation_note: Fresh run after adding phrase-based screens for explicit cancellation
-  and casual-boundary expectations. The screens are mechanical indicators, not semantic
-  judgments; blind human review remains required.
+evaluation_note: Fresh run after moving the literal /no_think switch into the user
+  prompt, removing punctuation stop markers for this profile, and raising n_predict
+  to 96. All 16 provider requests exceeded the fixed 8-second deadline, so all eight
+  turns used deterministic fallbacks. This establishes that this candidate does not
+  fit the current latency contract on the tested CPU; it does not assess its response
+  quality.
