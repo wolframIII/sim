@@ -171,6 +171,8 @@ def evaluate(corpus: dict, provider, bridge_url: str, token_env_name: str,
         "qualification": "exploratory_only_pending_blind_human_review",
         "model_identity": {"id": model_id, "sha256": model_sha256,
                             "source": "operator_asserted_not_attested_by_endpoint"},
+        "generation_profile": getattr(provider, "generation_profile", "deterministic"),
+        "generation_settings": getattr(provider, "generation_settings", {"temperature": 0}),
         "adapter_source_sha256": hashlib.sha256((ROOT / "typed/dcbm_model_adapter.lua").read_bytes()).hexdigest(),
         "scenario_sha256": hashlib.sha256(CORPUS.read_bytes()).hexdigest(),
         "case_count": len(results),
@@ -200,6 +202,8 @@ def main() -> int:
                         help="environment variable containing the local endpoint token")
     parser.add_argument("--model-id", required=True, help="operator-supplied model identity")
     parser.add_argument("--model-sha256", required=True, help="operator-supplied model artifact hash")
+    parser.add_argument("--generation-profile", choices=("deterministic", "qwen3_dialogue"),
+                        default="deterministic", help="local model sampling profile")
     parser.add_argument("--report", type=Path, help="write aggregate YAML report to this path")
     parser.add_argument("--show-local-review", action="store_true",
                         help="print synthetic café responses to this terminal for immediate human review")
@@ -232,7 +236,8 @@ def main() -> int:
                     return response
                 return super().generate(request)
 
-        provider = CaptureProvider(args.completion_url, token)
+        provider = CaptureProvider(args.completion_url, token,
+                                   generation_profile=args.generation_profile)
         with ProviderBridge(provider) as bridge:
             report = evaluate(corpus, provider, bridge.url, args.token_env,
                               args.model_id, args.model_sha256)

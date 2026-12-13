@@ -33,4 +33,6 @@ python3 scripts/evaluate_model_quality.py --model-id local-candidate --model-sha
 
 The report contains mechanical fallback, exact-echo, privacy, scene-beat persistence, persona-distinction and latency metrics, but no prompts or completions. The one-turn-per-case corpus does not measure sequential scene novelty; use a multi-turn probe for that. Reports are exploratory and require blind human review on `--show-local-review` before any model can qualify. This is not a model launcher and does not download weights.
 
-The current [Qwen2.5-1.5B CPU sample](reports/model-quality/2026-12-13-qwen2.5-1.5b-cpu.yaml) is retained as a sanitized exploratory report, not a model qualification.
+For Qwen3 instruct models, pass `--generation-profile qwen3_dialogue` to use non-thinking dialogue sampling; the default profile stays deterministic.
+
+The current [Qwen2.5-1.5B CPU sample](reports/model-quality/2026-12-13-qwen2.5-1.5b-cpu.yaml) and [Qwen3-1.7B CPU sample](reports/model-quality/2026-12-13-qwen3-1.7b-cpu.yaml) are sanitized exploratory reports, not model qualifications. Qwen3 used the `qwen3_dialogue` profile; it fell back in 6 of 8 cases and had 16.23-second p95 end-to-end latency. The mechanical privacy and echo checks passed, but the response-quality gate did not.

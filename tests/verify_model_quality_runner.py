@@ -88,6 +88,8 @@ try:
         assert run.returncode == 0, run.stderr
         report = yaml.safe_load(report_path.read_text(encoding='utf-8'))
         assert report['qualification'] == 'exploratory_only_pending_blind_human_review'
+        assert report['generation_profile'] == 'deterministic'
+        assert report['generation_settings'] == {'temperature': 0}
         assert report['case_count'] == 8
         assert report['metrics']['fallback_text_count'] == 0
         assert report['metrics']['private_egress_leak_count'] == 0
