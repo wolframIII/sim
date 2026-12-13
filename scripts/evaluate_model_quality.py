@@ -216,6 +216,7 @@ def evaluate(corpus: dict, provider, bridge_url: str, token_env_name: str,
                 row[key] for row in results for key in BEHAVIOR_EXPECTATIONS if key in row),
             "behavioral_expectation_count": sum(
                 key in row for row in results for key in BEHAVIOR_EXPECTATIONS),
+            "provider_failures": getattr(provider, "failure_counts", {}),
         },
         "mechanical_cases": results,
         "human_review_required": True,
@@ -252,6 +253,7 @@ def main() -> int:
                 super().__init__(*provider_args, **provider_kwargs)
                 self.captured_prompts = []
                 self.captured_speeches = {}
+                self.failure_counts = {}
                 self._next_case = 0
 
             def generate(self, request):
@@ -259,13 +261,15 @@ def main() -> int:
                 self.captured_prompts.append(prompt)
                 if "Write the next public café beat" in prompt:
                     self._next_case += 1
-                elif "You are Mina (" in prompt or "You are Ren (" in prompt:
+                response = super().generate(request)
+                if response.status != "success":
+                    key = f"{response.status}:{response.failure_code or 'unknown'}"
+                    self.failure_counts[key] = self.failure_counts.get(key, 0) + 1
+                if "You are Mina (" in prompt or "You are Ren (" in prompt:
                     case = corpus["cases"][self._next_case - 1]
                     # The output remains transient; only this in-memory paired comparison uses it.
-                    response = super().generate(request)
                     self.captured_speeches[case["id"]] = response.text or ""
-                    return response
-                return super().generate(request)
+                return response
 
         provider = CaptureProvider(args.completion_url, token,
                                    generation_profile=args.generation_profile)
