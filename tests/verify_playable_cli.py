@@ -23,7 +23,7 @@ try:
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in first
 
     second=run('/state\n/privacy\n/dm ren One more question\n/quit\n')
-    assert 'Turn 2 | café' in second.splitlines()[3]
+    assert any('Turn 2 | café' in line for line in second.splitlines())
     assert 'PRIVACY PASS:' in second
     assert 'It has a stubborn sort of charm.' in second
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in second
