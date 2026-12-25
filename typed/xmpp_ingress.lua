@@ -1,5 +1,6 @@
 -- Converts a trusted Prosody-style message envelope into canonical game ingress.
 -- It consumes normalized stanza fields; it does not parse XML or open a socket.
+local Text=require('typed.text')
 local Ingress = {}
 Ingress.__index = Ingress
 
@@ -52,8 +53,7 @@ function Ingress:receive(stanza)
   end
   if not safe(stanza.from, 300) or not safe(stanza.to, 300)
       or not safe(stanza.id, 80) or not stanza.id:match('^[%w._:-]+$')
-      or type(stanza.body) ~= 'string' or #stanza.body < 1 or #stanza.body > 500
-      or stanza.body:find('[\t\r\n]') then
+      or not Text.valid(stanza.body,500) then
     return false, 'invalid_message'
   end
 

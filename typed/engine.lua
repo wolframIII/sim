@@ -1,3 +1,4 @@
+local Text=require('typed.text')
 local Engine = {}; Engine.__index = Engine
 local personas = require('typed.personas')
 local InferenceQueue = require('typed.inference_queue')
@@ -42,7 +43,7 @@ end
 function Engine:propose(id, action)
   assert(personas.get(id),'unknown persona')
   assert(type(action)=='table' and action.kind=='speech' and type(action.text)=='string' and #action.text>0 and #action.text<=500,'invalid action proposal')
-  assert(not action.text:find('[\t\r\n]'),'speech contains forbidden delimiter')
+  assert(Text.valid(action.text,500),'speech contains invalid XML text')
   local e={kind='speech',turn=self.state.turn+1,character=id,text=action.text}
   self.store:append({e}); self:apply(e); return e.text
 end
@@ -59,7 +60,7 @@ function Engine:validate_proposal(role, proposal, turn, character, request)
         'invalid character action')
     end
   else error('invalid role') end
-  assert(not proposal.text:find('[\t\r\n]'),'proposal contains forbidden delimiter')
+  assert(Text.valid(proposal.text,role=='Scene' and 300 or 500),'proposal contains invalid XML text')
   return proposal
 end
 local fallback_scene='The café is quiet and warm, with rain at the windows.'
@@ -129,7 +130,7 @@ function Engine:ingress(input, schedule_scene)
   assert(type(input)=='table' and type(input.id)=='string' and #input.id>0 and #input.id<=100,'invalid input ID')
   assert(input.channel=='dm' or input.channel=='room','invalid channel')
   assert(input.sender=='player' and type(input.text)=='string' and #input.text>0 and #input.text<=500,'invalid input')
-  assert(not input.text:find('[\t\r\n]'),'input contains forbidden delimiter')
+  assert(Text.valid(input.text,500),'input contains invalid XML text')
   if self.state.seen[input.id] then return false,'duplicate' end
   local character=input.character or 'mina'
   assert(personas.get(character),'invalid recipient')
@@ -138,7 +139,7 @@ function Engine:ingress(input, schedule_scene)
   local invitation
   if input.intent=='invite' then
     assert(input.channel=='dm' and type(input.activity)=='string' and #input.activity>0 and #input.activity<=120
-      and not input.activity:find('[\t\r\n]'),'invalid invitation')
+      and Text.valid(input.activity,120),'invalid invitation')
     invitation={id=input.id..':invitation',activity=input.activity,status='open'}
   else assert(input.intent==nil,'invalid input intent') end
   local scene_scheduled=false
