@@ -36,3 +36,14 @@ The report contains mechanical fallback, exact-echo, privacy, scene-beat persist
 For Qwen3 instruct models, pass `--generation-profile qwen3_dialogue` to use non-thinking dialogue sampling; the default profile stays deterministic.
 
 The current [Qwen2.5-1.5B CPU sample](reports/model-quality/2026-12-13-qwen2.5-1.5b-cpu.yaml), [Qwen3-1.7B CPU sample](reports/model-quality/2026-12-13-qwen3-1.7b-cpu.yaml), and [Qwen3-0.6B CPU sample](reports/model-quality/2026-12-13-qwen3-0.6b-cpu.yaml) are sanitized exploratory reports, not model qualifications. The compact Qwen3-0.6B profile completed all provider calls without fallback at 13.25-second p95 full-turn latency. Its authored boundary phrase checks scored 0 of 8 and one case had high input overlap; blind human review remains required.
+
+### Offline sequence probe
+
+Run `python3 scripts/evaluate_model_quality.py --sequence-fixture` with system
+Lua, Python and PyYAML. This runs four synthetic turns across two Lua processes
+using a fresh temporary SQLite database. It checks the reviewed SEM32 cue,
+distinct public narration strings, private projections, replay, duplicate
+suppression and rejection of an uninvited action. The trusted caller explicitly
+schedules each scene turn. The cue profile currently supports only one concept,
+so distinct strings do not establish semantic novelty. The report contains
+mechanical results only. Real model quality and human review remain separate.
