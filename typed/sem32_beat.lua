@@ -23,6 +23,12 @@ function M.new(codec, profile)
   local canonical=assert(codec.encodeSEM32(sentence,profile))
   local envelope_keys={header=true,profile=true,payload=true}
   return {
+    -- Report only mappings reviewed by this adapter. Codec vocabulary alone
+    -- does not assign scene semantics or grant public visibility.
+    capabilities=function(requested_profile)
+      if requested_profile~=profile_id then return nil,'unsupported profile' end
+      return {version=1,profile=profile_id,visibility='public',concepts={concept_id}}
+    end,
     seal=function(header, concept)
       if not valid(header) or concept~=concept_id then return nil,'unsupported public beat' end
       return {header=copy(header),profile=profile_id,payload=canonical}
