@@ -34,6 +34,14 @@ podman network create --internal "$network" >/dev/null
 podman create --pull=never --name "$container" --network "$network" \
   --publish "127.0.0.1:${port}:5222" "$image" prosody -F >/dev/null
 
+# Synthetic certificate exists only for this disposable test.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=sim.invalid' \
+  -addext 'subjectAltName=DNS:sim.invalid' -keyout "$db_dir/key.pem" \
+  -out "$db_dir/ca.pem" >/dev/null 2>&1
+chmod 0644 "$db_dir/key.pem"
+podman cp "$db_dir/key.pem" "${container}:/tmp/scenesim-fixture-key.pem"
+podman cp "$db_dir/ca.pem" "${container}:/tmp/scenesim-fixture-ca.pem"
+export SCENESIM_FIXTURE_CA="$db_dir/ca.pem"
 cat >"$config" <<'LUA'
 daemonize = false
 pidfile = "/tmp/prosody.pid"
@@ -42,8 +50,8 @@ plugin_paths = { "/tmp" }
 interfaces = { "0.0.0.0" }
 c2s_ports = { 5222 }
 s2s_ports = {}
-allow_unencrypted_plain_auth = true
-c2s_require_encryption = false
+allow_unencrypted_plain_auth = false
+c2s_require_encryption = true
 log = { info = "/dev/stderr", error = "/dev/stderr" }
 prosodyctl_service_warnings = false
 scenesim_db_path = "/var/lib/prosody/scenesim.sqlite3"
@@ -52,7 +60,7 @@ scenesim_test_duplicate_delivery = true
 smacks_max_unacked_stanzas = 0
 VirtualHost "sim.invalid"
   authentication = "internal_hashed"
-  allow_unencrypted_plain_auth = true
+  ssl = { key = "/tmp/scenesim-fixture-key.pem", certificate = "/tmp/scenesim-fixture-ca.pem" }
   modules_enabled = {
     "roster", "saslauth", "tls", "disco", "ping", "private",
     "vcard", "carbons", "pep", "smacks", "scenesim_fixture"
@@ -62,7 +70,8 @@ Component "rooms.sim.invalid" "muc"
   restrict_room_creation = "local"
   modules_enabled = { "scenesim_fixture" }
 LUA
-podman cp "$config" "${container}:/etc/prosody/prosody.cfg.lua"
+python3 "$repo_root/tests/prosody/render-fixture-config.py" "$config" > "$db_dir/rendered.cfg.lua"
+podman cp "$db_dir/rendered.cfg.lua" "${container}:/etc/prosody/prosody.cfg.lua"
 podman cp "$repo_root/tests/prosody/mod_scenesim_fixture.lua" "${container}:/tmp/"
 podman cp "$repo_root/tests/prosody/verify-pending.lua" "${container}:/tmp/verify-pending.lua"
 podman cp "$repo_root/tests/prosody/report-outbox.lua" "$container:/tmp/report-outbox.lua"
@@ -81,6 +90,19 @@ for _ in $(seq 1 50); do
   if podman exec "$container" prosodyctl status >/dev/null 2>&1; then break; fi
   sleep 0.1
 done
+# Verify the published listener with the fixture CA, then require a hostname mismatch to fail.
+timeout 15s openssl s_client -starttls xmpp -connect "127.0.0.1:$port" \
+  -xmpphost sim.invalid -verify_hostname sim.invalid -verify_return_error \
+  -CAfile "$SCENESIM_FIXTURE_CA" </dev/null >/dev/null 2>&1 || {
+  echo "FAIL: fixture STARTTLS verification failed" >&2
+  exit 1
+}
+if timeout 15s openssl s_client -starttls xmpp -connect "127.0.0.1:$port" \
+  -xmpphost sim.invalid -verify_hostname wrong.invalid -verify_return_error \
+  -CAfile "$SCENESIM_FIXTURE_CA" </dev/null >/dev/null 2>&1; then
+  echo "FAIL: incorrect TLS hostname was accepted" >&2
+  exit 1
+fi
 podman exec "$container" prosodyctl register player sim.invalid "$password" >/dev/null
 podman exec "$container" prosodyctl register mina sim.invalid "$password" >/dev/null
 podman exec "$container" prosodyctl register ren sim.invalid "$password" >/dev/null

@@ -49,3 +49,23 @@ receipts and pending outbox rows. The test also covers legacy-schema migration,
 DBI rollback and quiesced backup-copy/restore. It requires the cached Prosody
 image and does not install or pull packages. These are closed-database copies
 after writers stop; online backup while writers are active is untested.
+
+## TLS fixture
+
+The loopback runner now generates a disposable certificate for `sim.invalid`,
+requires STARTTLS, and supplies its CA to the nbxmpp client through a
+process-local Gio TLS database. It checks the listener with OpenSSL and
+requires a wrong hostname to fail before exercising the existing restart,
+private DM, room and duplicate-delivery checks. OpenSSL and GNU timeout are
+additional prerequisites. No host trust store is modified.
+
+This container fixture uses its own Prosody configuration. It does not boot
+cloud-init or prove the rendered VM seed works. The seed rendering and
+startup failure tests run separately with `python3 tests/verify_seed_startup.py`
+and `python3 tests/verify_guest_services.py`.
+
+The runner passes its synthetic Prosody configuration through
+`deploy/render-seed.py` via `render-fixture-config.py` and uses the extracted
+configuration in the container. The container starts Prosody directly.
+This exercises configuration composition and the existing Lua persistence
+and reply checks. It does not boot cloud-init or execute systemd startup.

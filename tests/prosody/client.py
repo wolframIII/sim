@@ -1,8 +1,9 @@
 """Tiny nbxmpp client used only by the disposable loopback Prosody check."""
 
+import os
 import sys
 
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 from nbxmpp.client import Client
 from nbxmpp.const import ConnectionProtocol, ConnectionType, Mode
 from nbxmpp.namespaces import Namespace
@@ -18,7 +19,11 @@ client.set_username("player")
 client.set_resource("scenesim-e2e")
 client.set_password("fixture-only-pass")
 client.set_mode(Mode.CLIENT)
-client.set_custom_host(f"127.0.0.1:{port}", ConnectionProtocol.TCP, ConnectionType.PLAIN)
+ca_file = os.environ.get("SCENESIM_FIXTURE_CA")
+if ca_file:
+    Gio.TlsBackend.get_default().set_default_database(Gio.TlsFileDatabase.new(ca_file))
+client.set_custom_host(f"127.0.0.1:{port}", ConnectionProtocol.TCP,
+                       ConnectionType.START_TLS if ca_file else ConnectionType.PLAIN)
 client.set_mechs(["PLAIN"])
 seen = {"dm": False, "trigger": False, "room": False, "joined": False}
 failure = []
@@ -67,6 +72,9 @@ def finish(ok, message):
 
 
 def on_connected(_client, _signal):
+    if ca_file and not client.is_stream_secure:
+        finish(False, "FAIL: TLS was not negotiated")
+        return
     if mode == "seed":
         message = Message(to="mina@sim.invalid", body="LOOPBACK_PRIVATE_DM", typ="chat")
         message.setID("restart-seed")
