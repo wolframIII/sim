@@ -232,14 +232,23 @@ def main() -> int:
                         help="already-running loopback llama.cpp endpoint")
     parser.add_argument("--token-env", default="SCENESIM_PROVIDER_TOKEN",
                         help="environment variable containing the local endpoint token")
-    parser.add_argument("--model-id", required=True, help="operator-supplied model identity")
-    parser.add_argument("--model-sha256", required=True, help="operator-supplied model artifact hash")
+    parser.add_argument("--sequence-fixture", action="store_true", help="run the offline synthetic sequence probe")
+    parser.add_argument("--model-id", help="operator-supplied model identity")
+    parser.add_argument("--model-sha256", help="operator-supplied model artifact hash")
     parser.add_argument("--generation-profile", choices=("deterministic", "qwen3_dialogue"),
                         default="deterministic", help="local model sampling profile")
     parser.add_argument("--report", type=Path, help="write aggregate YAML report to this path")
     parser.add_argument("--show-local-review", action="store_true",
                         help="print synthetic café responses to this terminal for immediate human review")
     args = parser.parse_args()
+    if args.sequence_fixture:
+        if args.report or args.show_local_review:
+            parser.error("--sequence-fixture writes its mechanical report to stdout")
+        from probe_sequence import main as sequence_probe
+        sequence_probe()
+        return 0
+    if not args.model_id or not args.model_sha256:
+        parser.error("--model-id and --model-sha256 are required for model evaluation")
     try:
         corpus = load_corpus()
         token = os.environ[args.token_env]

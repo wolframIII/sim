@@ -124,7 +124,8 @@ function Engine:remember(id,key,value)
   local e={kind='knowledge',turn=self.state.turn,character=id,fact=key,fact_value=value}
   self.store:append({e}); self:apply(e)
 end
-function Engine:ingress(input)
+function Engine:ingress(input, schedule_scene)
+  assert(schedule_scene==nil or type(schedule_scene)=='boolean','invalid trusted scene schedule')
   assert(type(input)=='table' and type(input.id)=='string' and #input.id>0 and #input.id<=100,'invalid input ID')
   assert(input.channel=='dm' or input.channel=='room','invalid channel')
   assert(input.sender=='player' and type(input.text)=='string' and #input.text>0 and #input.text<=500,'invalid input')
@@ -141,7 +142,7 @@ function Engine:ingress(input)
     invitation={id=input.id..':invitation',activity=input.activity,status='open'}
   else assert(input.intent==nil,'invalid input intent') end
   local scene_scheduled=false
-  if input.channel=='dm' then scene_proposal,speech,scene_scheduled=self:generate(character,turn,input.text,invitation) end
+  if input.channel=='dm' then scene_proposal,speech,scene_scheduled=self:generate(character,turn,input.text,invitation,schedule_scene) end
   local event={kind='input',turn=turn,character=character,text=input.text,input_id=input.id,channel=input.channel,sender=input.sender}
   local reply
   local events={event}

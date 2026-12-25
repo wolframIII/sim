@@ -34,6 +34,7 @@ jobs:
           python3 tests/verify_local_http_provider.py
           python3 tests/verify_lua_http_provider.py
           python3 tests/verify_model_invitation.py
+          python3 scripts/evaluate_model_quality.py --sequence-fixture
           python3 tests/verify_model_quality_runner.py
           bash -n deploy/guest-services.sh
           python3 tests/verify_guest_services.py
