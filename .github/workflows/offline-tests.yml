@@ -39,6 +39,8 @@ jobs:
           python3 tests/verify_guest_services.py
           bash -n deploy/guest-health.sh
           python3 tests/verify_seed_startup.py
+          python3 tests/verify_prosody_seed_composition.py
+          bash -n tests/prosody/run-loopback.sh
           python3 tests/verify_persona_config.py
           python3 tests/verify_xmpp_fixture.py
           python3 tests/verify_sqlite_bridge_migration.py
