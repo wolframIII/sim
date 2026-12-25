@@ -24,6 +24,7 @@ jobs:
           mkdir -p work
           /usr/bin/lua tests/verify.lua
           /usr/bin/lua tests/verify_inference_queue.lua
+          /usr/bin/lua tests/verify_cue_capabilities.lua
           /usr/bin/lua tests/verify_sem32_beat.lua
           /usr/bin/lua tests/verify_sem32_turn.lua work/ci-sem32-turn.sqlite3
           /usr/bin/lua tests/verify_dcbm_provider_adapter.lua work/ci-provider-adapter.sqlite3
