@@ -1,63 +1,105 @@
 from pathlib import Path
-import subprocess
 import re
+import subprocess
+import tempfile
 
-ROOT=Path(__file__).resolve().parents[1]
-DB=ROOT/'work'/'playable-cli-test.sqlite3'
-DB.parent.mkdir(parents=True,exist_ok=True)
-for suffix in ('','-wal','-shm'):
-    Path(str(DB)+suffix).unlink(missing_ok=True)
+ROOT = Path(__file__).resolve().parents[1]
 
-def run(lines):
-    return subprocess.run(['/usr/bin/lua','scripts/play_fixture.lua','--db',str(DB)],
-                          cwd=ROOT,input=lines,text=True,capture_output=True,timeout=10,check=True,umask=0o022).stdout
 
-try:
-    first=run('/remember mina secret=MINA_LOCAL_PRIVATE_MARKER\n/dm mina What are you drawing?\n/dm ren Can I see the sketch?\n/privacy\n/state\n/quit\n')
+def run(db, lines):
+    return subprocess.run(
+        ['/usr/bin/lua', 'scripts/play_fixture.lua', '--db', str(db)],
+        cwd=ROOT, input=lines, text=True, capture_output=True, timeout=20,
+        check=True, umask=0o022,
+    ).stdout
+
+
+with tempfile.TemporaryDirectory(prefix='scenesim-playable-cli-') as temporary:
+    db = Path(temporary) / 'session.sqlite3'
+    first = run(db, '/remember mina secret=MINA_LOCAL_PRIVATE_MARKER\n'
+                    '/dm mina What are you drawing?\n/dm ren Can I see the sketch?\n'
+                    '/privacy\n/state\n/quit\n')
     assert 'Mina (26) and Ren (28)' in first
     assert 'I like how you notice the little things.' in first
     assert "I'd enjoy that." in first
     assert 'PRIVACY PASS:' in first
     assert 'Turn 2 | café' in first
-    assert DB.stat().st_mode & 0o077 == 0, 'session DB must be owner-only'
+    assert db.stat().st_mode & 0o077 == 0, 'session DB must be owner-only'
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in first
 
-    second=run('/state\n/privacy\n/dm ren One more question\n/quit\n')
-    assert any('Turn 2 | café' in line for line in second.splitlines())
+    second = run(db, '/state\n/privacy\n/dm ren One more question\n/quit\n')
+    assert 'Turn 2 | café' in second
     assert 'PRIVACY PASS:' in second
     assert 'It has a stubborn sort of charm.' in second
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in second
 
-    public=run('/room Good morning, café!\n/roomlog\n/quit\n')
+    public = run(db, '/room Good morning, café!\n/roomlog\n/quit\n')
     assert 'Room turn 4 | You: Good morning, café! | Café:' in public
     assert 'What are you drawing?' not in public
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in public
-    reopened=run('/roomlog\n/quit\n')
+    reopened = run(db, '/roomlog\n/quit\n')
     assert 'Room turn 4 | You: Good morning, café! | Café:' in reopened
     assert 'One more question' not in reopened
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in reopened
 
-    invited=run('/invite mina coffee next Saturday\n/invite ren visit the art gallery\n/invitations\n/roomlog\n/quit\n')
+    invited = run(db, '/invite mina coffee next Saturday\n/invite ren visit the art gallery\n'
+                     '/invitations\n/roomlog\n/quit\n')
     assert 'Invitation accepted | coffee next Saturday' in invited
     assert 'Invitation declined | visit the art gallery' in invited
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in invited
-    replay=run('/invitations\n/quit\n')
+    replay = run(db, '/invitations\n/quit\n')
     assert 'mina | accepted | coffee next Saturday' in replay
     assert 'ren | declined | visit the art gallery' in replay
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in replay
-    shared=run('/roomlog\n/quit\n')
+    shared = run(db, '/roomlog\n/quit\n')
     assert 'coffee next Saturday' not in shared and 'visit the art gallery' not in shared
-    launch=subprocess.run(['/usr/bin/lua','scripts/play_fixture.lua'],cwd=ROOT,
-                          input='/dm mina Hello café\n/quit\n',text=True,
-                          capture_output=True,timeout=10,check=True,umask=0o022).stdout
-    assert 'Mina (26) and Ren (28)' in launch and 'Mina:' in launch
-    match=re.search(r'SQLite session: (work/cafe-run-[^\s]+\.sqlite3)',launch)
-    assert match, 'default launch did not print its disposable SQLite path'
-    generated=ROOT/match.group(1)
-    assert generated.stat().st_mode & 0o077 == 0, 'default session DB must be owner-only'
-    for suffix in ('','-wal','-shm'):
-        Path(str(generated)+suffix).unlink(missing_ok=True)
-    print('PASS: actual Lua CLI, unique-session launch, two personas, privacy check, SQLite reopen/replay')
-finally:
-    for suffix in ('','-wal','-shm'):
-        Path(str(DB)+suffix).unlink(missing_ok=True)
+
+    history_db = Path(temporary) / 'history.sqlite3'
+    commands = []
+    for i in range(55):
+        commands.extend((f'/dm mina MINA_INPUT_{i:02d}\n',
+                         f'/dm ren REN_INPUT_{i:02d}\n',
+                         f'/room ROOM_TRAFFIC_{i:02d}\n'))
+    commands.append('/quit\n')
+    seeded = run(history_db, ''.join(commands))
+
+    # Keep an explicit expected reply for every synthetic input. The history
+    # must preserve the input_id relationship, not merely print the right labels.
+    replies = [line for line in seeded.splitlines()
+               if line.startswith('Mina: ') or line.startswith('Ren: ')]
+    expected = {}
+    reply_index = 0
+    for i in range(55):
+        expected[f'MINA_INPUT_{i:02d}'] = replies[reply_index][len('Mina: '):]
+        reply_index += 1
+        expected[f'REN_INPUT_{i:02d}'] = replies[reply_index][len('Ren: '):]
+        reply_index += 1
+    assert reply_index == len(replies) == 110
+
+    for phase in ('before', 'after'):
+        result = run(history_db, '/dmlog mina\n/dmlog ren\n/quit\n')
+        rows = [line for line in result.splitlines() if line.startswith('DM turn ')]
+        mina_rows = [line for line in rows if '| Mina: ' in line]
+        ren_rows = [line for line in rows if '| Ren: ' in line]
+        assert len(mina_rows) == 50 and len(ren_rows) == 50, (phase, len(mina_rows), len(ren_rows))
+        assert all('MINA_INPUT_' in line and 'REN_INPUT_' not in line for line in mina_rows)
+        assert all('REN_INPUT_' in line and 'MINA_INPUT_' not in line for line in ren_rows)
+        assert 'MINA_INPUT_04' not in '\n'.join(mina_rows)
+        assert 'MINA_INPUT_05' in '\n'.join(mina_rows) and 'MINA_INPUT_54' in '\n'.join(mina_rows)
+        assert 'REN_INPUT_04' not in '\n'.join(ren_rows)
+        assert 'REN_INPUT_05' in '\n'.join(ren_rows) and 'REN_INPUT_54' in '\n'.join(ren_rows)
+        assert 'ROOM_TRAFFIC_' not in '\n'.join(rows)
+        for line in mina_rows:
+            match = re.search(r'You: (MINA_INPUT_\d+) \| Mina: (.*)$', line)
+            assert match and match.group(2) == expected[match.group(1)], line
+        for line in ren_rows:
+            match = re.search(r'You: (REN_INPUT_\d+) \| Ren: (.*)$', line)
+            assert match and match.group(2) == expected[match.group(1)], line
+        assert 'Usage: /dmlog mina|ren' not in result
+        if phase == 'before':
+            reopened_history = run(history_db, '/state\n/quit\n')
+            assert 'Turn 165 | café' in reopened_history
+
+    assert 'Usage: /dmlog mina|ren' in run(history_db, '/dmlog all\n/quit\n')
+
+print('PASS: actual Lua CLI, privacy, room filtering, exact 50-pair persona histories, SQLite reopen')

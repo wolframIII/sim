@@ -9,6 +9,7 @@ else
   error('SCENESIM_STORE_BACKEND must be python-bridge or lua-dbi')
 end
 local Engine=require('typed.engine'); local personas=require('typed.personas')
+local PlayerHistory=require('typed.player_history')
 local function shell_safe_path(path)
   assert(type(path)=='string' and path:match('^[%w_./-]+$'),'database path must be a plain path')
   return path
@@ -37,7 +38,7 @@ end
 local path=database_path(); local store=Store.open(path); local engine=Engine.new(store,provider)
 local serial=0; local session=string.format('cli-%d-%04d',os.time(),math.random(0,9999))
 local function help()
-  print('Commands: /dm mina|ren <message> | /invite mina|ren <activity> | /invitations | /room <message> | /remember mina|ren <key>=<value> | /roomlog | /state | /privacy | /help | /quit')
+  print('Commands: /dm mina|ren <message> | /dmlog mina|ren | /invite mina|ren <activity> | /invitations | /room <message> | /remember mina|ren <key>=<value> | /roomlog | /state | /privacy | /help | /quit')
 end
 local function check_privacy()
   for _,target in ipairs({'mina','ren'}) do
@@ -74,6 +75,19 @@ for line in io.lines() do
     else
       for turn,input,reply in rows:gmatch('([^\t\n]+)\t([^\t\n]*)\t([^\t\n]*)\n') do
         print('Room turn '..turn..' | You: '..input..' | Café: '..reply)
+      end
+    end
+  elseif command=='dmlog' then
+    local id=rest:match('^(%S+)$')
+    if id~='mina' and id~='ren' then print('Usage: /dmlog mina|ren')
+    else
+      local ok,rows=pcall(PlayerHistory.latest,store,id,50)
+      if not ok then print('DM log unavailable.')
+      elseif #rows==0 then print('No DM history for '..id..'.')
+      else
+        for _,pair in ipairs(rows) do
+          print(string.format('DM turn %d | You: %s | %s: %s',pair.turn,pair.input,personas.get(id).name,pair.reply))
+        end
       end
     end
   elseif command=='invitations' then
