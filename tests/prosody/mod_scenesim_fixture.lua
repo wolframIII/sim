@@ -25,6 +25,7 @@ end
 
 local origin_id_namespace = 'urn:xmpp:sid:0'
 local duplicate_delivery = module:get_option_boolean('scenesim_test_duplicate_delivery', false)
+local replay_stable_id = 'xmpp-dm-mina-restart-seed:dm:player'
 
 local function outgoing_message(kind, to, from, id, text)
   return stanza.message({type=kind, to=to, from=from, id=id}):body(text)
@@ -57,6 +58,12 @@ local function handle_dm(event)
   local attrs = message and message.attr or {}
   local sender = bare(attrs.from)
   local body = message and message:get_child_text('body')
+  if body == 'SCENESIM_FIXTURE_REPLAY:restart-seed'
+      and sender == 'player@sim.invalid' then
+    return pcall(module.send, module,
+      outgoing_message('chat', attrs.from, 'mina@sim.invalid', replay_stable_id,
+        'I like how you notice the little things. What are you drawing?'))
+  end
   local accepted, reply = ingress:receive({
     type=attrs.type, from=attrs.from, to=bare(attrs.to), id=attrs.id,
     body=body, authenticated_bare_jid=sender,

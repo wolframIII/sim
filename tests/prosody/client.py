@@ -30,9 +30,12 @@ failure = []
 finished = False
 sm_ack_h_values = []
 sm_ack_progress = {"baseline": None, "wait_scheduled": False, "attempts": 0}
-resume_state = {"expected": False, "reconnecting": False, "succeeded": False}
+resume_state = {"expected": False, "reconnecting": False, "succeeded": False,
+                "duplicate_baseline": None, "target_baseline": None, "replay_verified": False}
 delivered_ids = set()
 duplicate_deliveries = 0
+duplicates_by_key = {}
+replay_key = ("mina@sim.invalid", "xmpp-dm-mina-restart-seed:dm:player")
 reply_bodies = {
     "I like how you notice the little things. What are you drawing?",
     "I'd enjoy that. Shall we pick a day together when we both know our schedules?",
@@ -57,6 +60,8 @@ def finish(ok, message):
     if finished:
         return False
     finished = True
+    if not ok:
+        failure.append(message)
     print(message)
 
     def disconnect_and_quit():
@@ -136,14 +141,17 @@ def on_disconnected(_client, _signal):
 
 
 def finish_after_resume():
-    if len(delivered_ids) != 3 or duplicate_deliveries < 3:
+    if (len(delivered_ids) != 3
+            or duplicate_deliveries != resume_state["duplicate_baseline"] + 1
+            or duplicates_by_key.get(replay_key, 0) != resume_state["target_baseline"] + 1):
         failure.append(
-            f"resume changed unique replies or skipped duplicate copies: {len(delivered_ids)} and {duplicate_deliveries}"
+            f"post-resume replay changed delivery counts: {len(delivered_ids)} unique and {duplicate_deliveries} duplicates"
         )
-        finish(False, "FAIL: stable-ID duplicate handling changed across stream resumption")
+        finish(False, "FAIL: post-resume stable-ID repeat was not suppressed exactly once")
         return False
     resume_state["expected"] = False
-    finish(True, "PASS: SQLite recovery, stable-ID dedupe, XEP-0198 acknowledgment and stream resumption")
+    resume_state["replay_verified"] = True
+    finish(True, "PASS: SQLite recovery, stable-ID dedupe, post-resume repeat, XEP-0198 acknowledgment and stream resumption")
     return False
 
 
@@ -153,6 +161,11 @@ def on_resume_successful(_client, _signal):
         finish(False, "FAIL: unexpected XMPP stream resumption")
         return
     resume_state["succeeded"] = True
+    resume_state["duplicate_baseline"] = duplicate_deliveries
+    resume_state["target_baseline"] = duplicates_by_key.get(replay_key, 0)
+    replay = Message(to="mina@sim.invalid", body="SCENESIM_FIXTURE_REPLAY:restart-seed", typ="chat")
+    replay.setID("post-resume-replay-request")
+    client.send_stanza(replay)
     GLib.timeout_add(250, finish_after_resume)
 
 
@@ -186,6 +199,7 @@ def on_stanza(_client, _signal, stanza):
         delivery_key = (stanza.getAttr("from"), stable_id)
         if delivery_key in delivered_ids:
             duplicate_deliveries += 1
+            duplicates_by_key[delivery_key] = duplicates_by_key.get(delivery_key, 0) + 1
             return
         delivered_ids.add(delivery_key)
     if mode == "seed" and kind == "chat" and body == "I like how you notice the little things. What are you drawing?":
@@ -233,5 +247,6 @@ GLib.timeout_add_seconds(
 client.connect()
 loop.run()
 successful = ((not seen["dm"]) if mode == "seed" else
-              seen["dm"] and seen["trigger"] and seen["room"] and resume_state["succeeded"])
+              seen["dm"] and seen["trigger"] and seen["room"] and resume_state["succeeded"]
+              and resume_state["replay_verified"])
 sys.exit(0 if successful and not failure else 1)
