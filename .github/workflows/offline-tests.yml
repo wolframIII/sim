@@ -28,6 +28,7 @@ jobs:
           /usr/bin/lua tests/verify_sem32_beat.lua
           /usr/bin/lua tests/verify_sem32_turn.lua work/ci-sem32-turn.sqlite3
           /usr/bin/lua tests/verify_dcbm_provider_adapter.lua work/ci-provider-adapter.sqlite3
+          /usr/bin/lua tests/verify_xml_proposals.lua work/ci-xml-proposals.sqlite3
           /usr/bin/lua tests/verify_ingress_text.lua work/ci-ingress-text.sqlite3
           /usr/bin/lua tests/verify_xmpp_ingress.lua work/ci-xmpp-ingress.sqlite3
           /usr/bin/lua tests/verify_invitation.lua work/ci-invitations.sqlite3
