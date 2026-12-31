@@ -36,7 +36,9 @@ else
   provider_label='deterministic fixture provider'
 end
 local path=database_path(); local store=Store.open(path); local engine=Engine.new(store,provider)
-local serial=0; local session=string.format('cli-%d-%04d',os.time(),math.random(0,9999))
+-- Input IDs share a per-launch prefix. Continue the serial after the highest
+-- persisted turn so a repeated clock/random prefix cannot collide on reopen.
+local serial=engine.state.turn; local session=string.format('cli-%d-%04d',os.time(),math.random(0,9999))
 local function help()
   print('Commands: /dm mina|ren <message> | /dmlog mina|ren | /invite mina|ren <activity> | /invitations | /room <message> | /remember mina|ren <key>=<value> | /roomlog | /state | /privacy | /help | /quit')
 end
