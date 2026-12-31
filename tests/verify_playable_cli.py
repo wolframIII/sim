@@ -2,15 +2,23 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(db, lines):
+    environment = os.environ.copy()
+    # Force the same generated session prefix on every process launch. This
+    # models a repeated CLI clock and random value without changing the CLI.
+    environment['LUA_INIT'] = (
+        'os.time=function() return 1700000000 end; '
+        'math.random=function(a,b) if b then return b end; return 9999 end'
+    )
     return subprocess.run(
         ['/usr/bin/lua', 'scripts/play_fixture.lua', '--db', str(db)],
         cwd=ROOT, input=lines, text=True, capture_output=True, timeout=20,
-        check=True, umask=0o022,
+        check=True, umask=0o022, env=environment,
     ).stdout
 
 
@@ -27,10 +35,15 @@ with tempfile.TemporaryDirectory(prefix='scenesim-playable-cli-') as temporary:
     assert db.stat().st_mode & 0o077 == 0, 'session DB must be owner-only'
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in first
 
-    second = run(db, '/state\n/privacy\n/dm ren One more question\n/quit\n')
+    second = run(db, '/state\n/privacy\n/dm ren One more question\n'
+                     '/dmlog mina\n/dmlog ren\n/quit\n')
     assert 'Turn 2 | café' in second
     assert 'PRIVACY PASS:' in second
     assert 'It has a stubborn sort of charm.' in second
+    assert 'Turn 3 | café' in second, 'new action must advance restored session once'
+    assert 'You: What are you drawing?' in second
+    assert 'You: Can I see the sketch?' in second
+    assert 'You: One more question' in second
     assert 'MINA_LOCAL_PRIVATE_MARKER' not in second
 
     public = run(db, '/room Good morning, café!\n/roomlog\n/quit\n')
