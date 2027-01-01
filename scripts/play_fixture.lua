@@ -112,17 +112,18 @@ for line in io.lines() do
     local id,message=rest:match('^(%S+)%s+(.+)$')
     if not personas.get(id) or not message then print('Usage: /dm mina|ren <message>')
     else
-      serial=serial+1
-      local call_ok,accepted,result=pcall(engine.ingress,engine,{id=string.format('%s-%04d',session,serial),channel='dm',sender='player',character=id,text=message})
-      if call_ok and accepted then print(personas.get(id).name..': '..result); state_summary() else print('Turn failed: '..tostring(call_ok and result or accepted)) end
+      local next_serial=serial+1
+      local call_ok,accepted,result=pcall(engine.ingress,engine,{id=string.format('%s-%04d',session,next_serial),channel='dm',sender='player',character=id,text=message})
+      if call_ok and accepted then serial=next_serial; print(personas.get(id).name..': '..result); state_summary() else print('Turn failed: '..tostring(call_ok and result or accepted)) end
     end
   elseif command=='invite' then
     local id,activity=rest:match('^(%S+)%s+(.+)$')
     if not personas.get(id) or not activity or #activity>120 then print('Usage: /invite mina|ren <activity (up to 120 characters)>')
     else
-      serial=serial+1
-      local call_ok,accepted,result=pcall(engine.ingress,engine,{id=string.format('%s-%04d',session,serial),channel='dm',sender='player',character=id,text='Would you like to '..activity..'?',intent='invite',activity=activity})
+      local next_serial=serial+1
+      local call_ok,accepted,result=pcall(engine.ingress,engine,{id=string.format('%s-%04d',session,next_serial),channel='dm',sender='player',character=id,text='Would you like to '..activity..'?',intent='invite',activity=activity})
       if call_ok and accepted then
+        serial=next_serial
         local invitation=engine.state.invitations[session..string.format('-%04d',serial)..':invitation']
         print(personas.get(id).name..': '..result)
         print('Invitation '..(invitation and invitation.status or 'open')..' | '..activity)
@@ -130,9 +131,9 @@ for line in io.lines() do
     end
   elseif command=='room' then
     if rest=='' then print('Usage: /room <message>') else
-      serial=serial+1
-      local call_ok,accepted,result=pcall(engine.ingress,engine,{id=string.format('%s-%04d',session,serial),channel='room',sender='player',text=rest})
-      if call_ok and accepted then print('café: '..result); state_summary() else print('Room input failed: '..tostring(call_ok and result or accepted)) end
+      local next_serial=serial+1
+      local call_ok,accepted,result=pcall(engine.ingress,engine,{id=string.format('%s-%04d',session,next_serial),channel='room',sender='player',text=rest})
+      if call_ok and accepted then serial=next_serial; print('café: '..result); state_summary() else print('Room input failed: '..tostring(call_ok and result or accepted)) end
     end
   else print('Unknown command. Use /help.') end
 end
