@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def run(db, lines):
     environment = os.environ.copy()
+    # Keep every actual CLI run on the deterministic fixture provider even
+    # when the caller's shell has a bridge configured.
+    environment.pop('SCENESIM_PROVIDER_BRIDGE_URL', None)
     # Force the same generated session prefix on every process launch. This
     # models a repeated CLI clock and random value without changing the CLI.
     environment['LUA_INIT'] = (
@@ -114,5 +117,37 @@ with tempfile.TemporaryDirectory(prefix='scenesim-playable-cli-') as temporary:
             assert 'Turn 165 | café' in reopened_history
 
     assert 'Usage: /dmlog mina|ren' in run(history_db, '/dmlog all\n/quit\n')
+
+    # A rejected oversized input must not consume the serial used to derive
+    # input IDs. Compare the same fixed-prefix action sequence with and without
+    # rejected DM/room commands, reopening SQLite between later actions.
+    control_db = Path(temporary) / 'serial-control.sqlite3'
+    rejected_db = Path(temporary) / 'serial-rejected.sqlite3'
+    control_first = run(control_db, '/dm mina SERIAL_A\n/dm ren SERIAL_B\n/quit\n')
+    control_second = run(control_db, '/room SERIAL_C\n/quit\n')
+    control_third = run(control_db, '/dm mina SERIAL_D\n/quit\n')
+
+    rejected_first = run(rejected_db, '/dm mina SERIAL_A\n' +
+                         '/dm mina ' + ('x' * 501) + '\n' +
+                         '/room ' + ('y' * 501) + '\n' +
+                         '/dm ren SERIAL_B\n/quit\n')
+    rejected_second = run(rejected_db, '/room SERIAL_C\n/quit\n')
+    rejected_third = run(rejected_db, '/dm mina SERIAL_D\n/quit\n')
+    assert 'Turn failed: ' in rejected_first and 'invalid input' in rejected_first
+    assert 'Room input failed: ' in rejected_first and 'invalid input' in rejected_first
+    for output in (control_first, control_second, control_third,
+                   rejected_first, rejected_second, rejected_third):
+        assert 'Turn failed: duplicate' not in output
+        assert 'Room input failed: duplicate' not in output
+    assert 'Turn 2 | café' in control_first and 'Turn 2 | café' in rejected_first
+    assert 'Turn 3 | café' in control_second and 'Turn 3 | café' in rejected_second
+    assert 'Turn 4 | café' in control_third and 'Turn 4 | café' in rejected_third
+    assert 'Room turn 3 | You: SERIAL_C | Café:' in run(control_db, '/roomlog\n/quit\n')
+    assert 'Room turn 3 | You: SERIAL_C | Café:' in run(rejected_db, '/roomlog\n/quit\n')
+    for database in (control_db, rejected_db):
+        final_log = run(database, '/dmlog mina\n/dmlog ren\n/quit\n')
+        assert 'DM turn 1 | You: SERIAL_A | Mina:' in final_log
+        assert 'DM turn 2 | You: SERIAL_B | Ren:' in final_log
+        assert 'DM turn 4 | You: SERIAL_D | Mina:' in final_log
 
 print('PASS: actual Lua CLI, privacy, room filtering, exact 50-pair persona histories, SQLite reopen')
